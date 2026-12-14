@@ -1,0 +1,9 @@
+{
+  // Analyze as the kernel sees itself. Switch to "x86_64-unknown-linux-gnu"
+  // when working on host tests.
+  "rust-analyzer.cargo.target": "x86_64-unknown-none",
+  // Tests can't be built for a bare-metal target.
+  "rust-analyzer.cargo.allTargets": false,
+  "rust-analyzer.check.allTargets": false,
+  "rust-analyzer.check.command": "clippy"
+}

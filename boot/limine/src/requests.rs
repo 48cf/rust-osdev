@@ -1,0 +1,23 @@
+//! Requests to the bootloader, see the Limine boot protocol.
+//!
+//! Limine only looks for requests between the start and end markers, and
+//! writes the responses into them before jumping to the kernel. The linker
+//! script keeps the sections and orders them.
+
+use limine::{BaseRevision, RequestsEndMarker, RequestsStartMarker};
+
+#[used]
+#[unsafe(link_section = ".limine_requests_start")]
+static START_MARKER: RequestsStartMarker = RequestsStartMarker::new();
+
+/// The base revision of the protocol the kernel is written against.
+///
+/// Pinned, rather than following the crate's latest, as revisions change
+/// what the bootloader sets up (e.g. which memory the HHDM covers).
+#[used]
+#[unsafe(link_section = ".limine_requests")]
+pub static BASE_REVISION: BaseRevision = BaseRevision::with_revision(6);
+
+#[used]
+#[unsafe(link_section = ".limine_requests_end")]
+static END_MARKER: RequestsEndMarker = RequestsEndMarker::new();

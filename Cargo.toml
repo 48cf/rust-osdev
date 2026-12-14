@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = ["boot/*", "crates/*", "drivers/*"]
+# Boot crates are kernel images and only build with an explicit `--target`,
+# so plain `cargo build`/`cargo test` only cover the host-testable crates.
+default-members = ["crates/*", "drivers/*"]
+
+[workspace.dependencies]
+arch = { path = "crates/arch" }
+intrusive = { path = "crates/intrusive" }
+sync = { path = "crates/sync" }
+
+[profile.dev]
+panic = "abort"
+# Variable and type info for attaching GDB to QEMU.
+debug = "full"
+# Unoptimized Rust is huge and slow; level 1 is still reasonable to debug.
+opt-level = 1
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+debug = "line-tables-only"
+lto = "thin"
+
+# Loom models are unusably slow unoptimized:
+# RUSTFLAGS="--cfg loom" cargo test -p sync --profile loom
+[profile.loom]
+inherits = "release"
+debug-assertions = true
+overflow-checks = true
