@@ -12,6 +12,7 @@ bitflags = "2.13.2"
 intrusive = { path = "crates/intrusive" }
 klog = { path = "crates/klog" }
 module = { path = "crates/module" }
+ns16550 = { path = "drivers/ns16550" }
 sync = { path = "crates/sync" }
 
 [workspace.lints.rust]

@@ -1,0 +1,14 @@
+[package]
+name = "ns16550"
+version = "0.1.0"
+edition = "2024"
+description = "NS16550-compatible UARTs"
+
+[dependencies]
+arch.workspace = true
+base.workspace = true
+klog.workspace = true
+module.workspace = true
+
+[lints]
+workspace = true
