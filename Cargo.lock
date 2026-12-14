@@ -59,6 +59,7 @@ dependencies = [
  "klog",
  "limine",
  "module",
+ "ns16550",
 ]
 
 [[package]]

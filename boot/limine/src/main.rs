@@ -5,6 +5,9 @@
 mod debugcon;
 mod requests;
 
+// Built-in modules, which are only linked if referred to.
+use ns16550 as _;
+
 use core::{
     panic::PanicInfo,
     sync::atomic::{AtomicBool, Ordering},
