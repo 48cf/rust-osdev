@@ -5,7 +5,10 @@
 mod debugcon;
 mod requests;
 
-use core::panic::PanicInfo;
+use core::{
+    panic::PanicInfo,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use arch::{Arch, Cpu};
 
@@ -26,6 +29,20 @@ extern "C" fn _start() -> ! {
 }
 
 #[panic_handler]
-fn panic_handler(_info: &PanicInfo) -> ! {
+fn panic_handler(info: &PanicInfo) -> ! {
+    static PANICKING: AtomicBool = AtomicBool::new(false);
+
+    Arch::disable_interrupts();
+
+    // A panic while handling a panic, e.g. in a console, would only recurse.
+    if PANICKING.swap(true, Ordering::Relaxed) {
+        Arch::halt_loop();
+    }
+
+    klog::error!("{info}");
+    // SAFETY: Interrupts are disabled, and there are no other CPUs yet,
+    // so nothing else runs from here on.
+    unsafe { klog::console::panic_flush() };
+
     Arch::halt_loop();
 }
