@@ -12,6 +12,11 @@ const ITERATIONS: usize = if cfg!(miri) { 50 } else { 10_000 };
 /// that an early unpark is not lost.
 struct StdPark;
 
+/// SAFETY: An [`unpark`] before [`thread::park`] makes that park return.
+/// The token is per thread rather than per wait, so a stale unpark can cause
+/// a spurious return, which [`Park`] allows.
+///
+/// [`unpark`]: thread::Thread::unpark
 unsafe impl Park for StdPark {
     type Token = thread::Thread;
 

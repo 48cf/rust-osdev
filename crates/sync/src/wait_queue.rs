@@ -94,6 +94,8 @@ impl<P: Park> Waiter<P> {
     }
 }
 
+/// SAFETY: [`Self::links`] always returns the waiter's only [`Links`],
+/// which are used for nothing else.
 unsafe impl<P: Park> Node for Waiter<P> {
     fn links(&self) -> &Links<Self> {
         &self.links

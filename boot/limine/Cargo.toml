@@ -12,3 +12,6 @@ bench = false
 arch.workspace = true
 limine = "0.6.5"
 sync.workspace = true
+
+[lints]
+workspace = true

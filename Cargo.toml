@@ -10,6 +10,17 @@ arch = { path = "crates/arch" }
 intrusive = { path = "crates/intrusive" }
 sync = { path = "crates/sync" }
 
+[workspace.lints.rust]
+# Crates with loom tests switch implementations on this cfg.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
+
+[workspace.lints.clippy]
+# Every `unsafe` block needs a `// SAFETY:` comment, every `unsafe impl` a
+# `/// SAFETY:` comment, and every public `unsafe fn` and `unsafe trait`
+# a `# Safety` section.
+undocumented_unsafe_blocks = "deny"
+missing_safety_doc = "deny"
+
 [profile.dev]
 panic = "abort"
 # Variable and type info for attaching GDB to QEMU.

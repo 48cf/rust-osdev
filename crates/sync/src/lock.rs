@@ -120,6 +120,9 @@ pub struct LockGuard<'a, T, L: Lockable> {
     _not_send: PhantomData<*const ()>,
 }
 
+/// SAFETY: A shared guard only hands out `&T` through [`Deref`], which may be
+/// shared across threads for `T: Sync`. The `*const ()` marker exists only to
+/// keep the guard from being [`Send`].
 unsafe impl<T: Sync, L: Lockable> Sync for LockGuard<'_, T, L> {}
 
 impl<'a, T, L: Lockable> LockGuard<'a, T, L> {

@@ -21,12 +21,14 @@ impl Item {
     }
 }
 
+/// SAFETY: [`Self::main_links`] are only returned for the default tag.
 unsafe impl Node for Item {
     fn links(&self) -> &Links<Self> {
         &self.main_links
     }
 }
 
+/// SAFETY: [`Self::other_links`] are only returned for [`Other`].
 unsafe impl Node<Other> for Item {
     fn links(&self) -> &Links<Self> {
         &self.other_links

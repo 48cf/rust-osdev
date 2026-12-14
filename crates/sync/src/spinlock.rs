@@ -22,6 +22,12 @@ impl RawSpinlock {
     }
 }
 
+/// SAFETY: Only one thread can change `flag` from false to true until
+/// [`Self::unlock`] stores false again. Acquiring uses [`Acquire`] and
+/// unlocking uses [`Release`].
+///
+/// [`Acquire`]: Ordering::Acquire
+/// [`Release`]: Ordering::Release
 unsafe impl Lockable for RawSpinlock {
     type Token = ();
 

@@ -47,6 +47,13 @@ impl<P: Park, L: Lockable> Default for RawMutex<P, L> {
     }
 }
 
+/// SAFETY: The mutex is held while `state` is not `UNLOCKED`. Both acquisition
+/// paths move it away from `UNLOCKED` atomically with [`Acquire`] (the CAS in
+/// [`Self::try_lock`], the swap in [`Self::lock`]), so only one of them can
+/// succeed until [`Self::unlock`] stores `UNLOCKED` with [`Release`].
+///
+/// [`Acquire`]: Ordering::Acquire
+/// [`Release`]: Ordering::Release
 unsafe impl<P: Park, L: Lockable> Lockable for RawMutex<P, L> {
     type Token = ();
 

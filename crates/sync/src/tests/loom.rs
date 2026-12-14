@@ -40,6 +40,9 @@ struct Parker {
     unparked: Condvar,
 }
 
+/// SAFETY: Each token has its own [`Parker::notified`] flag. [`Self::unpark`]
+/// sets it under the mutex and [`Self::park`] waits until it is set, so an
+/// early unpark is not lost.
 unsafe impl Park for LoomPark {
     type Token = Arc<Parker>;
 
@@ -74,6 +77,9 @@ struct LoomLock {
     unlocked: Condvar,
 }
 
+/// SAFETY: [`Self::locked`] only changes under the loom mutex, which provides
+/// the ordering. Acquiring succeeds only by changing it from false to true,
+/// and [`Self::unlock`] sets it back to false.
 unsafe impl Lockable for LoomLock {
     type Token = ();
 

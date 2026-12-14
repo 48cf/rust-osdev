@@ -33,6 +33,9 @@ impl Default for RawIrqSpinlock {
     }
 }
 
+/// SAFETY: Mutual exclusion and ordering come from the inner [`RawSpinlock`],
+/// which is acquired only in [`Self::try_lock`]/[`Self::lock`] and released
+/// only in [`Self::unlock`].
 unsafe impl Lockable for RawIrqSpinlock {
     /// Whether interrupts were enabled before the lock was acquired.
     type Token = <Arch as Cpu>::InterruptState;
