@@ -2,4 +2,8 @@
 # Pinned so that nightly features don't break under us.
 channel = "nightly-2026-12-12"
 components = ["clippy", "miri", "rust-src", "rustfmt"]
-targets = ["x86_64-unknown-none", "aarch64-unknown-none-softfloat"]
+targets = [
+    "aarch64-unknown-none-softfloat",
+    "riscv64gc-unknown-none-elf",
+    "x86_64-unknown-none",
+]
