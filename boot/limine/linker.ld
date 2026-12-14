@@ -26,6 +26,14 @@ SECTIONS
         *(.data.rel.ro .data.rel.ro.*)
     } :rodata
 
+    /* Built-in modules, see the `module` crate. The symbols are defined here
+     * so that they exist even if no module is built in. */
+    .modules : ALIGN(8) {
+        __modules_begin = .;
+        KEEP(*(.modules))
+        __modules_end = .;
+    } :rodata
+
     . = ALIGN(CONSTANT(MAXPAGESIZE));
 
     .limine_requests : {

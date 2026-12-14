@@ -12,6 +12,7 @@ bench = false
 arch.workspace = true
 klog.workspace = true
 limine = "0.6.5"
+module.workspace = true
 
 [lints]
 workspace = true
