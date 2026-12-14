@@ -16,7 +16,7 @@ QEMUFLAGS := -m 2G
 ifeq ($(ARCH),x86_64)
     override TARGET := x86_64-unknown-none
     override LIMINE_EFI := BOOTX64.EFI
-    override QEMU_ARCHFLAGS := -M q35 -debugcon stdio
+    override QEMU_ARCHFLAGS := -M q35 -serial stdio -debugcon file:target/image/$(ARCH)/debugcon.log
 else ifeq ($(ARCH),aarch64)
     override TARGET := aarch64-unknown-none-softfloat
     override LIMINE_EFI := BOOTAA64.EFI
