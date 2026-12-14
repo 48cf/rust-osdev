@@ -1,0 +1,179 @@
+use core::{
+    cell::UnsafeCell,
+    fmt::Write,
+    sync::atomic::{Ordering, fence},
+};
+
+use intrusive::{Links, List, Node};
+use sync::Spinlock;
+
+use crate::{Cursor, LOG, MAX_LEN, Read, Ring, ring::seq_before};
+
+/// An output device that a [`Console`] prints records to.
+pub trait Sink: Sync {
+    /// Writes a string, where lines end with `\n`.
+    ///
+    /// Only called by one context at a time, but possibly from interrupt
+    /// handlers. Writing a record from here is fine, it is printed after
+    /// the current one.
+    fn write_str(&self, s: &str);
+}
+
+/// A [`Sink`] that can be [registered](register) to print [`LOG`].
+pub struct Console {
+    links: Links<Console>,
+    /// The next record to print, set when registering.
+    cursor: UnsafeCell<Option<Cursor>>,
+    sink: &'static dyn Sink,
+}
+
+/// SAFETY: The links and the cursor are only accessed while holding the
+/// lock of the `Consoles` that the console is registered with. There is
+/// only one outside of tests, as the type is private to the crate, so a
+/// console is registered with at most one. The sink is [`Sync`] by itself.
+unsafe impl Sync for Console {}
+
+/// SAFETY: [`Self::links`] are only returned for the default tag.
+unsafe impl Node for Console {
+    fn links(&self) -> &Links<Self> {
+        &self.links
+    }
+}
+
+impl Console {
+    pub const fn new(sink: &'static dyn Sink) -> Self {
+        Self {
+            links: Links::new(),
+            cursor: UnsafeCell::new(None),
+            sink,
+        }
+    }
+}
+
+/// The consoles that [`LOG`] is printed to.
+static CONSOLES: Consoles = Consoles::new();
+
+/// Registers a console, which then prints all records left in [`LOG`].
+///
+/// Waits for the lock if another context is flushing, so this must not
+/// be called from interrupt handlers.
+///
+/// # Panics
+///
+/// Panics if the console is already registered.
+pub fn register(console: &'static Console) {
+    CONSOLES.register(&LOG, console);
+}
+
+/// Prints all records that are left in [`LOG`] to all consoles, unless
+/// another context is already doing so, which then prints them instead.
+///
+/// Called by [`log`](fn@crate::log) after writing a record.
+pub fn flush() {
+    CONSOLES.flush(&LOG);
+}
+
+/// A list of [`Console`]s, which is only ever used with one [`Ring`].
+pub(crate) struct Consoles(Spinlock<State>);
+
+struct State {
+    consoles: List<Console>,
+    /// The message of the record that is being printed.
+    buf: [u8; MAX_LEN],
+}
+
+/// SAFETY: The list only links `&'static` [`Console`]s, which are [`Sync`].
+unsafe impl Send for State {}
+
+impl Consoles {
+    pub(crate) const fn new() -> Self {
+        Self(Spinlock::new(State {
+            consoles: List::new(),
+            buf: [0; MAX_LEN],
+        }))
+    }
+
+    /// See [`register`].
+    pub(crate) fn register<const WORDS: usize>(
+        &self,
+        ring: &Ring<WORDS>,
+        console: &'static Console,
+    ) {
+        {
+            let mut state = self.0.lock();
+            // SAFETY: The console lives forever and is only borrowed immutably.
+            unsafe { state.consoles.push_back(console) };
+            // SAFETY: We hold the lock, and the console is registered only
+            // with us.
+            unsafe { *console.cursor.get() = Some(ring.cursor()) };
+        }
+        self.flush(ring);
+    }
+
+    /// See [`flush`].
+    pub(crate) fn flush<const WORDS: usize>(&self, ring: &Ring<WORDS>) {
+        loop {
+            // Pairs with the fence below: either we get the lock, or the
+            // context that holds it sees our record after unlocking.
+            fence(Ordering::SeqCst);
+            let Some(mut state) = self.0.try_lock() else {
+                return;
+            };
+            let slowest = state.print(ring);
+            drop(state);
+
+            // A record may have been committed after its console stopped at
+            // it, by a context that then failed to get the lock. The slowest
+            // console is enough to check: if its next record is still being
+            // written, its writer flushes later, which prints the records
+            // after it too.
+            fence(Ordering::SeqCst);
+            match slowest {
+                Some(cursor) if ring.ready(&cursor) => {}
+                _ => return,
+            }
+        }
+    }
+}
+
+impl State {
+    /// Prints all records that are ready to all consoles, returns the
+    /// cursor of the console that is furthest behind, if any.
+    fn print<const WORDS: usize>(&mut self, ring: &Ring<WORDS>) -> Option<Cursor> {
+        let mut slowest: Option<Cursor> = None;
+        for console in self.consoles.iter() {
+            // SAFETY: We hold the lock, and the console is registered only with us.
+            let cursor = unsafe { &mut *console.cursor.get() };
+            let cursor = cursor.as_mut().expect("registered console has a cursor");
+
+            let mut out = SinkWriter(console.sink);
+            loop {
+                // Errors only come from formatting, and sinks cannot fail.
+                let _ = match ring.read(cursor, &mut self.buf) {
+                    Read::Record(record) => {
+                        let message = core::str::from_utf8(&self.buf[..record.len])
+                            .unwrap_or("<invalid UTF-8>");
+                        writeln!(&mut out, "[{:<5}] {message}", record.level)
+                    }
+                    Read::Lost(count) => writeln!(out, "[{count} record(s) lost]"),
+                    Read::Pending | Read::Empty => break,
+                };
+            }
+
+            if slowest.is_none_or(|slowest| seq_before(cursor.seq(), slowest.seq())) {
+                slowest = Some(*cursor);
+            }
+        }
+        slowest
+    }
+}
+
+/// Formats into a [`Sink`].
+struct SinkWriter(&'static dyn Sink);
+
+impl core::fmt::Write for SinkWriter {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        self.0.write_str(s);
+        Ok(())
+    }
+}

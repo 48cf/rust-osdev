@@ -3,6 +3,11 @@ name = "klog"
 version = "0.1.0"
 edition = "2024"
 
+# Only used by consoles, which are not built under loom.
+[target.'cfg(not(loom))'.dependencies]
+intrusive.workspace = true
+sync.workspace = true
+
 [target.'cfg(loom)'.dependencies]
 loom = "0.7.3"
 
