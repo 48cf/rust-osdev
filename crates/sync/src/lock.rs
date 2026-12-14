@@ -83,6 +83,14 @@ impl<T, L: Lockable> Locked<T, L> {
             .map(|token| unsafe { LockGuard::new(self, token) })
     }
 
+    /// Returns a pointer to the data, without locking.
+    ///
+    /// Accessing the data through it is only sound while no other context
+    /// accesses it, e.g. if the holder of the lock never runs again.
+    pub fn data_ptr(&self) -> *mut T {
+        self.inner.get()
+    }
+
     pub fn get_mut(&mut self) -> &mut T {
         self.inner.get_mut()
     }
