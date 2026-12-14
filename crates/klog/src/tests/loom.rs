@@ -1,7 +1,7 @@
 //! Exhaustive interleaving tests, run with:
 //!
 //! ```sh
-//! RUSTFLAGS="--cfg loom" cargo test -p klog --profile loom
+//! RUSTFLAGS="--cfg loom" cargo test -p klog --profile loom --lib
 //! ```
 //!
 //! The preemption bound can be raised with `LOOM_MAX_PREEMPTIONS`,
