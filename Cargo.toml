@@ -7,6 +7,7 @@ default-members = ["crates/*", "drivers/*"]
 
 [workspace.dependencies]
 arch = { path = "crates/arch" }
+base = { path = "crates/base" }
 intrusive = { path = "crates/intrusive" }
 klog = { path = "crates/klog" }
 sync = { path = "crates/sync" }
