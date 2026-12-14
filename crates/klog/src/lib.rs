@@ -3,6 +3,7 @@
 #[cfg(test)]
 extern crate std;
 
+mod macros;
 mod shim;
 #[cfg(test)]
 mod tests;
@@ -10,6 +11,23 @@ mod tests;
 pub mod ring;
 
 pub use ring::{Cursor, MAX_LEN, Read, Record, Ring};
+
+/// The most verbose [`Level`] that is logged, more verbose calls of the
+/// logging macros are compiled out.
+pub const MAX_LEVEL: Level = Level::Trace;
+
+/// The ring that the logging macros write to, 64 KiB in size.
+#[cfg(not(loom))]
+pub static LOG: Ring<8192> = Ring::new();
+
+/// Writes a record to [`LOG`], used by the logging macros.
+///
+/// Unlike the macros, this does not check [`MAX_LEVEL`].
+#[cfg(not(loom))]
+pub fn log(level: Level, args: core::fmt::Arguments<'_>) {
+    // A dropped record is counted by the ring, there is nothing else to do.
+    let _ = LOG.write(level, args);
+}
 
 /// The severity of a log [`Record`], from most to least severe.
 #[repr(u8)]
