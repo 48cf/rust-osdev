@@ -1,0 +1,11 @@
+[package]
+name = "module"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+base.workspace = true
+klog.workspace = true
+
+[lints]
+workspace = true
