@@ -136,3 +136,21 @@ fn register_twice() {
     CONSOLES.register(&RING, console);
     CONSOLES.register(&RING, console);
 }
+
+#[test]
+fn panic_flush_ignores_the_lock() {
+    static RING: Ring<64> = Ring::new();
+    static CONSOLES: Consoles = Consoles::new();
+    static SINK: Collect = Collect::new();
+
+    CONSOLES.register(&RING, console!(&SINK));
+
+    CONSOLES.leak_lock();
+    RING.write(Level::Error, format_args!("panicked"));
+    CONSOLES.flush(&RING);
+    assert_eq!(SINK.take(), "");
+
+    // SAFETY: Nothing else uses these consoles.
+    unsafe { CONSOLES.panic_flush(&RING) };
+    assert_eq!(SINK.take(), "[ERROR] panicked\n");
+}

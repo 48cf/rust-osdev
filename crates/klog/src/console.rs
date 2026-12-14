@@ -73,6 +73,20 @@ pub fn flush() {
     CONSOLES.flush(&LOG);
 }
 
+/// Prints all records that are left in [`LOG`] to all consoles, even if
+/// another context is printing, for when that context may never finish.
+///
+/// # Safety
+///
+/// The caller ensures that no other context accesses the consoles while
+/// this runs or afterwards: the context that holds the lock, if any, never
+/// runs again, and no other context logs, flushes or registers a console.
+/// This holds when panicking with all other CPUs stopped.
+pub unsafe fn panic_flush() {
+    // SAFETY: Ensured by the caller.
+    unsafe { CONSOLES.panic_flush(&LOG) };
+}
+
 /// A list of [`Console`]s, which is only ever used with one [`Ring`].
 pub(crate) struct Consoles(Spinlock<State>);
 
@@ -108,6 +122,26 @@ impl Consoles {
             unsafe { *console.cursor.get() = Some(ring.cursor()) };
         }
         self.flush(ring);
+    }
+
+    /// Takes the lock and never releases it, like a context that stopped
+    /// while printing.
+    #[cfg(test)]
+    pub(crate) fn leak_lock(&self) {
+        core::mem::forget(self.0.lock());
+    }
+
+    /// See [`panic_flush`].
+    ///
+    /// # Safety
+    ///
+    /// See [`panic_flush`].
+    pub(crate) unsafe fn panic_flush<const WORDS: usize>(&self, ring: &Ring<WORDS>) {
+        // SAFETY: Nothing else accesses the consoles, ensured by the caller.
+        // A context that held the lock is left with its borrow of the state,
+        // but never uses it again.
+        let state = unsafe { &mut *self.0.data_ptr() };
+        state.print(ring);
     }
 
     /// See [`flush`].
