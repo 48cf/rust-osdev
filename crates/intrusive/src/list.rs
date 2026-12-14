@@ -124,6 +124,14 @@ where
         NonNull::new(self.tail.cast_mut())
     }
 
+    /// Returns an iterator over the nodes, from front to back.
+    pub fn iter(&self) -> Iter<'_, T, Tag> {
+        Iter {
+            next: self.head,
+            _list: PhantomData,
+        }
+    }
+
     /// Appends the node to the back of the list.
     ///
     /// # Panics
@@ -227,6 +235,30 @@ where
 
     fn links(node: &T) -> &Links<T> {
         <T as Node<Tag>>::links(node)
+    }
+}
+
+/// An iterator over the nodes of a [`List`].
+pub struct Iter<'a, T, Tag = ()>
+where
+    T: Node<Tag>,
+{
+    next: *const T,
+    _list: PhantomData<&'a List<T, Tag>>,
+}
+
+impl<'a, T, Tag> Iterator for Iter<'a, T, Tag>
+where
+    T: Node<Tag>,
+{
+    type Item = &'a T;
+
+    fn next(&mut self) -> Option<&'a T> {
+        // SAFETY: Linked nodes are alive and not mutably borrowed, and they
+        // stay linked while the list is borrowed, as unlinking needs `&mut`.
+        let node = unsafe { self.next.as_ref()? };
+        self.next = List::<T, Tag>::links(node).next.get();
+        Some(node)
     }
 }
 

@@ -8,4 +8,4 @@ mod tests;
 
 pub mod list;
 
-pub use list::{Links, List, Node};
+pub use list::{Iter, Links, List, Node};

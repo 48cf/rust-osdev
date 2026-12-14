@@ -99,6 +99,23 @@ fn front_and_back() {
 }
 
 #[test]
+fn iter_front_to_back() {
+    let items = [Item::new(0), Item::new(1), Item::new(2)];
+    let mut list = List::<Item>::new();
+    assert_eq!(list.iter().count(), 0);
+
+    for item in &items {
+        // SAFETY: The items outlive the list.
+        unsafe { list.push_back(item) };
+    }
+
+    let values: Vec<u32> = list.iter().map(|item| item.value).collect();
+    assert_eq!(values, [0, 1, 2]);
+    // Iterating does not unlink anything.
+    assert_eq!(drain(&mut list), [0, 1, 2]);
+}
+
+#[test]
 fn unlink_anywhere() {
     for removed in 0..4 {
         let items = [Item::new(0), Item::new(1), Item::new(2), Item::new(3)];
