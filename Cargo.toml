@@ -8,6 +8,7 @@ default-members = ["crates/*", "drivers/*"]
 [workspace.dependencies]
 arch = { path = "crates/arch" }
 intrusive = { path = "crates/intrusive" }
+klog = { path = "crates/klog" }
 sync = { path = "crates/sync" }
 
 [workspace.lints.rust]
