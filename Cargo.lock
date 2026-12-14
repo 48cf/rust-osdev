@@ -45,8 +45,8 @@ name = "kernel-limine"
 version = "0.1.0"
 dependencies = [
  "arch",
+ "klog",
  "limine",
- "sync",
 ]
 
 [[package]]
