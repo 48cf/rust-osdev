@@ -60,7 +60,7 @@ const _: () = assert!(MAX_LEN <= Header::LEN_MASK as usize);
 
 /// Returns whether sequence number `a` comes before `b`, taking into account
 /// that sequence numbers wrap around.
-fn seq_before(a: u32, b: u32) -> bool {
+pub(crate) fn seq_before(a: u32, b: u32) -> bool {
     (b.wrapping_sub(a) as i32) > 0
 }
 
@@ -355,6 +355,27 @@ impl<const WORDS: usize> Ring<WORDS> {
             level: header.level(),
             len,
         })
+    }
+
+    /// Returns whether [`Self::read`] at `cursor` would return a
+    /// [record](Read::Record) or report [lost](Read::Lost) records, rather
+    /// than [`Read::Pending`] or [`Read::Empty`].
+    pub fn ready(&self, cursor: &Cursor) -> bool {
+        let position = cursor.0;
+
+        // The same checks as in `read`, see there.
+        let tail = Position::unpack(self.tail.load(Ordering::Acquire));
+        if seq_before(position.seq, tail.seq) {
+            return true;
+        }
+
+        let head = Position::unpack(self.head.load(Ordering::Relaxed));
+        if position.seq == head.seq {
+            return false;
+        }
+
+        let header = Header(self.words[Self::offset(position)].load(Ordering::Acquire));
+        header.is_committed_record(position.seq)
     }
 
     /// Returns the number of records that [`Self::write`] dropped because the
