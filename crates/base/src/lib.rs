@@ -3,6 +3,7 @@
 #[cfg(test)]
 extern crate std;
 
+mod macros;
 #[cfg(test)]
 mod tests;
 

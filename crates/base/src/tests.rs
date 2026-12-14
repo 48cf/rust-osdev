@@ -39,3 +39,9 @@ fn results_stay_small() {
     assert_eq!(size_of::<Result>(), 1);
     assert_eq!(size_of::<Result<u16>>(), 4);
 }
+
+// Fails to compile if the macros are broken.
+crate::static_assert!(Errno::ENOMEM.get() == 12);
+crate::static_assert!(size_of::<Errno>() == 1, "errors fit into a byte");
+crate::assert_impl!(Errno: Copy, Send, Sync, core::fmt::Display);
+crate::assert_impl!(Result<u32>: Copy);
