@@ -1,8 +1,9 @@
+use core::sync::atomic::{AtomicBool, Ordering};
 use std::{string::String, sync::Mutex};
 
 use crate::{
     Level, Ring,
-    console::{Console, Consoles, Sink},
+    console::{Console, ConsoleFlags, Consoles, Sink},
 };
 
 /// A [`Sink`] that collects everything written to it.
@@ -26,8 +27,11 @@ impl Sink for Collect {
 
 /// Returns a new `&'static` [`Console`] for a `&'static` [`Sink`].
 macro_rules! console {
-    ($sink:expr) => {{
-        static CONSOLE: Console = Console::new("test", $sink);
+    ($sink:expr) => {
+        console!("test", ConsoleFlags::empty(), $sink)
+    };
+    ($name:literal, $flags:expr, $sink:expr) => {{
+        static CONSOLE: Console = Console::new($name, $flags, $sink);
         &CONSOLE
     }};
 }
@@ -42,7 +46,7 @@ fn register_prints_the_backlog() {
     RING.write(Level::Warn, format_args!("boot"));
 
     CONSOLES.register(&RING, console!(&SINK));
-    let expected = "[INFO ] early\n[WARN ] boot\n";
+    let expected = "[INFO ] early\n[WARN ] boot\n[INFO ] Enabled console \"test\"\n";
     assert_eq!(SINK.take(), expected);
 }
 
@@ -55,6 +59,8 @@ fn flush_prints_to_all_consoles() {
 
     CONSOLES.register(&RING, console!(&FIRST));
     CONSOLES.register(&RING, console!(&SECOND));
+    FIRST.take();
+    SECOND.take();
 
     RING.write(Level::Error, format_args!("oops {}", 1));
     CONSOLES.flush(&RING);
@@ -71,6 +77,7 @@ fn lost_records_are_reported() {
     static SINK: Collect = Collect::new();
 
     CONSOLES.register(&RING, console!(&SINK));
+    SINK.take();
 
     // Each record takes two words, so the first two are overwritten.
     for i in 0..6 {
@@ -82,17 +89,18 @@ fn lost_records_are_reported() {
     assert_eq!(SINK.take(), expected);
 }
 
-/// A [`Sink`] that writes a record into the ring the first time it is used,
-/// while its consoles are locked.
+/// A [`Sink`] that writes a record into the ring the first time it is used
+/// after being armed, while its consoles are locked.
 struct Nested {
     ring: &'static Ring<64>,
     consoles: &'static Consoles,
+    armed: AtomicBool,
     collect: Collect,
 }
 
 impl Sink for Nested {
     fn write_str(&self, s: &str) {
-        if self.collect.0.lock().unwrap().is_empty() {
+        if self.armed.swap(false, Ordering::Relaxed) {
             self.ring.write(Level::Info, format_args!("nested"));
             // Fails to get the lock, so the outer flush prints the record.
             self.consoles.flush(self.ring);
@@ -109,11 +117,15 @@ fn records_written_while_flushing_are_printed() {
     static NESTED: Nested = Nested {
         ring: &RING,
         consoles: &CONSOLES,
+        armed: AtomicBool::new(false),
         collect: Collect::new(),
     };
 
     CONSOLES.register(&RING, console!(&FIRST));
     CONSOLES.register(&RING, console!(&NESTED));
+    FIRST.take();
+    NESTED.collect.take();
+    NESTED.armed.store(true, Ordering::Relaxed);
 
     RING.write(Level::Info, format_args!("outer"));
     CONSOLES.flush(&RING);
@@ -144,6 +156,7 @@ fn panic_flush_ignores_the_lock() {
     static SINK: Collect = Collect::new();
 
     CONSOLES.register(&RING, console!(&SINK));
+    SINK.take();
 
     CONSOLES.leak_lock();
     RING.write(Level::Error, format_args!("panicked"));
@@ -167,6 +180,8 @@ fn unregister_stops_printing() {
     CONSOLES.register(&RING, console!(&SECOND));
     assert!(CONSOLES.unregister(first));
     assert!(!CONSOLES.unregister(first));
+    FIRST.take();
+    SECOND.take();
 
     RING.write(Level::Info, format_args!("after"));
     CONSOLES.flush(&RING);
@@ -184,6 +199,67 @@ fn registering_again_prints_the_backlog_again() {
     RING.write(Level::Info, format_args!("early"));
     CONSOLES.register(&RING, console);
     assert!(CONSOLES.unregister(console));
+    SINK.take();
+
+    // Prints the line from registering it the first time too.
     CONSOLES.register(&RING, console);
-    assert_eq!(SINK.take(), "[INFO ] early\n[INFO ] early\n");
+    let expected = "[INFO ] early\n\
+                    [INFO ] Enabled console \"test\"\n\
+                    [INFO ] Enabled console \"test\"\n";
+    assert_eq!(SINK.take(), expected);
+}
+
+#[test]
+fn boot_consoles_are_disabled_by_a_real_console() {
+    static RING: Ring<64> = Ring::new();
+    static CONSOLES: Consoles = Consoles::new();
+    static FIRST: Collect = Collect::new();
+    static SECOND: Collect = Collect::new();
+    static REAL: Collect = Collect::new();
+
+    CONSOLES.register(&RING, console!("first", ConsoleFlags::BOOT, &FIRST));
+    CONSOLES.register(&RING, console!("second", ConsoleFlags::BOOT, &SECOND));
+    RING.write(Level::Info, format_args!("early"));
+    CONSOLES.register(&RING, console!("real", ConsoleFlags::empty(), &REAL));
+    RING.write(Level::Info, format_args!("late"));
+    CONSOLES.flush(&RING);
+
+    // The boot consoles print the record that was not flushed yet.
+    let boot = "[INFO ] Enabled boot console \"first\"\n\
+                [INFO ] Enabled boot console \"second\"\n\
+                [INFO ] early\n";
+    for sink in [&FIRST, &SECOND] {
+        assert_eq!(sink.take(), boot);
+    }
+    let expected = "[INFO ] Enabled boot console \"first\"\n\
+                    [INFO ] Enabled boot console \"second\"\n\
+                    [INFO ] early\n\
+                    [INFO ] Disabled boot console \"first\"\n\
+                    [INFO ] Disabled boot console \"second\"\n\
+                    [INFO ] Enabled console \"real\"\n\
+                    [INFO ] late\n";
+    assert_eq!(REAL.take(), expected);
+}
+
+#[test]
+fn boot_consoles_are_ignored_after_a_real_console() {
+    static RING: Ring<64> = Ring::new();
+    static CONSOLES: Consoles = Consoles::new();
+    static BOOT: Collect = Collect::new();
+    static REAL: Collect = Collect::new();
+
+    CONSOLES.register(&RING, console!("real", ConsoleFlags::empty(), &REAL));
+    let boot = console!("boot", ConsoleFlags::BOOT, &BOOT);
+    CONSOLES.register(&RING, boot);
+    RING.write(Level::Info, format_args!("late"));
+    CONSOLES.flush(&RING);
+
+    assert_eq!(BOOT.take(), "");
+    assert_eq!(
+        REAL.take(),
+        "[INFO ] Enabled console \"real\"\n\
+         [INFO ] Ignored boot console \"boot\"\n\
+         [INFO ] late\n"
+    );
+    assert!(!CONSOLES.unregister(boot));
 }

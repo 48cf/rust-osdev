@@ -7,7 +7,7 @@ use core::{
 use intrusive::{Links, List, Node};
 use sync::Spinlock;
 
-use crate::{Cursor, LOG, MAX_LEN, Read, Ring, ring::seq_before};
+use crate::{Cursor, LOG, Level, MAX_LEN, Read, Ring, ring::seq_before};
 
 /// An output device that a [`Console`] prints records to.
 pub trait Sink: Sync {
@@ -19,9 +19,21 @@ pub trait Sink: Sync {
     fn write_str(&self, s: &str);
 }
 
+bitflags::bitflags! {
+    /// Options of a [`Console`].
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct ConsoleFlags: u8 {
+        /// The console is only used while booting: it is disabled once a
+        /// console without this flag is registered, and not registered if
+        /// there already is one.
+        const BOOT = 1 << 0;
+    }
+}
+
 /// A [`Sink`] that can be [registered](register) to print [`LOG`].
 pub struct Console {
     name: &'static str,
+    flags: ConsoleFlags,
     links: Links<Console>,
     /// The next record to print, set when registering.
     cursor: UnsafeCell<Option<Cursor>>,
@@ -42,9 +54,10 @@ unsafe impl Node for Console {
 }
 
 impl Console {
-    pub const fn new(name: &'static str, sink: &'static dyn Sink) -> Self {
+    pub const fn new(name: &'static str, flags: ConsoleFlags, sink: &'static dyn Sink) -> Self {
         Self {
             name,
+            flags,
             links: Links::new(),
             cursor: UnsafeCell::new(None),
             sink,
@@ -55,12 +68,24 @@ impl Console {
     pub fn name(&self) -> &'static str {
         self.name
     }
+
+    pub fn flags(&self) -> ConsoleFlags {
+        self.flags
+    }
+
+    fn is_boot(&self) -> bool {
+        self.flags.contains(ConsoleFlags::BOOT)
+    }
 }
 
 /// The consoles that [`LOG`] is printed to.
 static CONSOLES: Consoles = Consoles::new();
 
 /// Registers a console, which then prints all records left in [`LOG`].
+///
+/// Registering a console without [`ConsoleFlags::BOOT`] disables all boot
+/// consoles, after they printed all records so far. A boot console is not
+/// registered if there already is a console that is not one.
 ///
 /// Waits for the lock if another context is flushing, so this must not be
 /// called from interrupt handlers or from a [`Sink`], which would deadlock.
@@ -131,27 +156,53 @@ impl Consoles {
         ring: &Ring<WORDS>,
         console: &'static Console,
     ) {
-        {
+        'locked: {
             let mut state = self.0.lock();
+
+            // Records written while holding the lock are printed by the
+            // flush below, including to the new console.
+            if console.is_boot() {
+                if state.consoles.iter().any(|console| !console.is_boot()) {
+                    ring.write(
+                        Level::Info,
+                        format_args!("Ignored boot console \"{}\"", console.name()),
+                    );
+                    break 'locked;
+                }
+            } else {
+                // Let the boot consoles catch up before disabling them.
+                state.print(ring);
+                while let Some(boot) = state.consoles.iter().find(|console| console.is_boot()) {
+                    // SAFETY: Only `&'static` consoles are registered.
+                    let boot = unsafe { &*core::ptr::from_ref(boot) };
+                    state.unlink(boot);
+                    ring.write(
+                        Level::Info,
+                        format_args!("Disabled boot console \"{}\"", boot.name()),
+                    );
+                }
+            }
+
             // SAFETY: The console lives forever and is only borrowed immutably.
             unsafe { state.consoles.push_back(console) };
             // SAFETY: We hold the lock, and the console is registered only
             // with us.
             unsafe { *console.cursor.get() = Some(ring.cursor()) };
+            ring.write(
+                Level::Info,
+                format_args!(
+                    "Enabled {}console \"{}\"",
+                    if console.is_boot() { "boot " } else { "" },
+                    console.name(),
+                ),
+            );
         }
         self.flush(ring);
     }
 
     /// See [`unregister`].
     pub(crate) fn unregister(&self, console: &'static Console) -> bool {
-        let mut state = self.0.lock();
-        // SAFETY: The console can only be linked into our list, as it is
-        // registered with us if at all.
-        let unlinked = unsafe { state.consoles.unlink(console) };
-        // SAFETY: We hold the lock, and the console was registered only
-        // with us, if at all.
-        unsafe { *console.cursor.get() = None };
-        unlinked
+        self.0.lock().unlink(console)
     }
 
     /// Takes the lock and never releases it, like a context that stopped
@@ -201,6 +252,17 @@ impl Consoles {
 }
 
 impl State {
+    /// Unlinks a console, returns whether it was registered.
+    fn unlink(&mut self, console: &'static Console) -> bool {
+        // SAFETY: The console can only be linked into our list, as it is
+        // registered with us if at all.
+        let unlinked = unsafe { self.consoles.unlink(console) };
+        // SAFETY: We hold the lock, and the console was registered only
+        // with us, if at all.
+        unsafe { *console.cursor.get() = None };
+        unlinked
+    }
+
     /// Prints all records that are ready to all consoles, returns the
     /// cursor of the console that is furthest behind, if any.
     fn print<const WORDS: usize>(&mut self, ring: &Ring<WORDS>) -> Option<Cursor> {

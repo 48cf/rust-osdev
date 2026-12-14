@@ -1,5 +1,5 @@
 use arch::x86_64::port::Port;
-use klog::console::{Console, Sink};
+use klog::console::{Console, ConsoleFlags, Sink};
 
 // SAFETY: Writing to the debug port only prints a character, if anything.
 const PORT: Port<u8> = unsafe { Port::new(0xe9) };
@@ -14,7 +14,7 @@ impl Sink for DebugCon {
     }
 }
 
-static CONSOLE: Console = Console::new("debugcon", &DebugCon);
+static CONSOLE: Console = Console::new("debugcon", ConsoleFlags::BOOT, &DebugCon);
 
 /// Registers the debugcon console.
 pub fn register() {
