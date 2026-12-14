@@ -21,6 +21,7 @@ pub trait Sink: Sync {
 
 /// A [`Sink`] that can be [registered](register) to print [`LOG`].
 pub struct Console {
+    name: &'static str,
     links: Links<Console>,
     /// The next record to print, set when registering.
     cursor: UnsafeCell<Option<Cursor>>,
@@ -41,12 +42,18 @@ unsafe impl Node for Console {
 }
 
 impl Console {
-    pub const fn new(sink: &'static dyn Sink) -> Self {
+    pub const fn new(name: &'static str, sink: &'static dyn Sink) -> Self {
         Self {
+            name,
             links: Links::new(),
             cursor: UnsafeCell::new(None),
             sink,
         }
+    }
+
+    /// Returns the name of the console, e.g. `"com1"`.
+    pub fn name(&self) -> &'static str {
+        self.name
     }
 }
 
@@ -55,14 +62,25 @@ static CONSOLES: Consoles = Consoles::new();
 
 /// Registers a console, which then prints all records left in [`LOG`].
 ///
-/// Waits for the lock if another context is flushing, so this must not
-/// be called from interrupt handlers.
+/// Waits for the lock if another context is flushing, so this must not be
+/// called from interrupt handlers or from a [`Sink`], which would deadlock.
 ///
 /// # Panics
 ///
 /// Panics if the console is already registered.
 pub fn register(console: &'static Console) {
     CONSOLES.register(&LOG, console);
+}
+
+/// Unregisters a console, returns whether it was registered.
+///
+/// Once this returns, the sink of the console is no longer written to.
+/// The console can be registered again later, and then prints all records
+/// left in [`LOG`] again.
+///
+/// Waits for the lock like [`register`], with the same restrictions.
+pub fn unregister(console: &'static Console) -> bool {
+    CONSOLES.unregister(console)
 }
 
 /// Prints all records that are left in [`LOG`] to all consoles, unless
@@ -122,6 +140,18 @@ impl Consoles {
             unsafe { *console.cursor.get() = Some(ring.cursor()) };
         }
         self.flush(ring);
+    }
+
+    /// See [`unregister`].
+    pub(crate) fn unregister(&self, console: &'static Console) -> bool {
+        let mut state = self.0.lock();
+        // SAFETY: The console can only be linked into our list, as it is
+        // registered with us if at all.
+        let unlinked = unsafe { state.consoles.unlink(console) };
+        // SAFETY: We hold the lock, and the console was registered only
+        // with us, if at all.
+        unsafe { *console.cursor.get() = None };
+        unlinked
     }
 
     /// Takes the lock and never releases it, like a context that stopped

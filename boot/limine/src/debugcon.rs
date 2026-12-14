@@ -14,7 +14,7 @@ impl Sink for DebugCon {
     }
 }
 
-static CONSOLE: Console = Console::new(&DebugCon);
+static CONSOLE: Console = Console::new("debugcon", &DebugCon);
 
 /// Registers the debugcon console.
 pub fn register() {

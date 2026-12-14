@@ -27,7 +27,7 @@ impl Sink for Collect {
 /// Returns a new `&'static` [`Console`] for a `&'static` [`Sink`].
 macro_rules! console {
     ($sink:expr) => {{
-        static CONSOLE: Console = Console::new($sink);
+        static CONSOLE: Console = Console::new("test", $sink);
         &CONSOLE
     }};
 }
@@ -153,4 +153,37 @@ fn panic_flush_ignores_the_lock() {
     // SAFETY: Nothing else uses these consoles.
     unsafe { CONSOLES.panic_flush(&RING) };
     assert_eq!(SINK.take(), "[ERROR] panicked\n");
+}
+
+#[test]
+fn unregister_stops_printing() {
+    static RING: Ring<64> = Ring::new();
+    static CONSOLES: Consoles = Consoles::new();
+    static FIRST: Collect = Collect::new();
+    static SECOND: Collect = Collect::new();
+
+    let first = console!(&FIRST);
+    CONSOLES.register(&RING, first);
+    CONSOLES.register(&RING, console!(&SECOND));
+    assert!(CONSOLES.unregister(first));
+    assert!(!CONSOLES.unregister(first));
+
+    RING.write(Level::Info, format_args!("after"));
+    CONSOLES.flush(&RING);
+    assert_eq!(FIRST.take(), "");
+    assert_eq!(SECOND.take(), "[INFO ] after\n");
+}
+
+#[test]
+fn registering_again_prints_the_backlog_again() {
+    static RING: Ring<64> = Ring::new();
+    static CONSOLES: Consoles = Consoles::new();
+    static SINK: Collect = Collect::new();
+
+    let console = console!(&SINK);
+    RING.write(Level::Info, format_args!("early"));
+    CONSOLES.register(&RING, console);
+    assert!(CONSOLES.unregister(console));
+    CONSOLES.register(&RING, console);
+    assert_eq!(SINK.take(), "[INFO ] early\n[INFO ] early\n");
 }
