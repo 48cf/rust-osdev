@@ -5,19 +5,19 @@ extern crate std;
 
 cfg_select! {
     all(target_os = "none", target_arch = "aarch64") => {
-        mod aarch64;
+        pub mod aarch64;
         pub use aarch64::Arch;
     }
     all(target_os = "none", target_arch = "riscv64") => {
-        mod riscv64;
+        pub mod riscv64;
         pub use riscv64::Arch;
     }
     all(target_os = "none", target_arch = "x86_64") => {
-        mod x86_64;
+        pub mod x86_64;
         pub use x86_64::Arch;
     }
     not(target_os = "none") => {
-        mod host;
+        pub mod host;
         pub use host::Arch;
     }
     _ => {

@@ -2,6 +2,8 @@ use core::arch::asm;
 
 use crate::{Cpu, Mmu, MmuEntry};
 
+pub mod port;
+
 /// The interrupt flag in RFLAGS.
 const RFLAGS_IF: u64 = 1 << 9;
 
