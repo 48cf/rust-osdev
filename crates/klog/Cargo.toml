@@ -3,6 +3,9 @@ name = "klog"
 version = "0.1.0"
 edition = "2024"
 
+[dependencies]
+base.workspace = true
+
 # Only used by consoles, which are not built under loom.
 [target.'cfg(not(loom))'.dependencies]
 intrusive.workspace = true

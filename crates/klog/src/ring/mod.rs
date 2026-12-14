@@ -56,7 +56,7 @@ use crate::{
 pub const MAX_LEN: usize = 1024;
 
 // The length has to fit into its field of the header.
-const _: () = assert!(MAX_LEN <= Header::LEN_MASK as usize);
+base::static_assert!(MAX_LEN <= Header::LEN_MASK as usize);
 
 /// Returns whether sequence number `a` comes before `b`, taking into account
 /// that sequence numbers wrap around.

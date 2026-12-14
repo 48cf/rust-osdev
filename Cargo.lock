@@ -15,6 +15,7 @@ dependencies = [
 name = "arch"
 version = "0.1.0"
 dependencies = [
+ "base",
  "loom",
 ]
 
@@ -57,6 +58,7 @@ dependencies = [
 name = "klog"
 version = "0.1.0"
 dependencies = [
+ "base",
  "intrusive",
  "loom",
  "sync",

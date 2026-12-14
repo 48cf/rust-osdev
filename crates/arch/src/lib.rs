@@ -25,13 +25,7 @@ cfg_select! {
     }
 }
 
-const _: () = {
-    const fn assert_impl_mmu<T: Mmu>() {}
-    const fn assert_impl_cpu<T: Cpu>() {}
-
-    assert_impl_mmu::<Arch>();
-    assert_impl_cpu::<Arch>();
-};
+base::assert_impl!(Arch: Mmu, Cpu);
 
 pub trait MmuEntry: Sized + Copy {
     /// Returns whether the entry is marked as present.
