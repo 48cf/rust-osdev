@@ -48,7 +48,13 @@ fn panic_handler(info: &PanicInfo) -> ! {
         Arch::halt_loop();
     }
 
-    klog::error!("{info}");
+    klog::error!("{}", info.message());
+    if let Some(location) = info.location() {
+        klog::error!("Kernel panic at {}:{}", location.file(), location.line());
+    } else {
+        klog::error!("Kernel panic at unknown location");
+    }
+
     // SAFETY: Interrupts are disabled, and there are no other CPUs yet,
     // so nothing else runs from here on.
     unsafe { klog::console::panic_flush() };
