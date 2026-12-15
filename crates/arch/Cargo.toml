@@ -11,6 +11,7 @@ init.workspace = true
 base.workspace = true
 cpu.workspace = true
 klog.workspace = true
+percpu.workspace = true
 sync.workspace = true
 time.workspace = true
 

@@ -23,6 +23,8 @@ use crate::requests::BASE_REVISION;
 extern "C" fn _start() -> ! {
     // SAFETY: This is the boot CPU, and nothing ran before.
     unsafe { percpu::init_boot_cpu() };
+    // SAFETY: This is the boot CPU, the per-CPU region was just set up.
+    unsafe { arch::init_boot_cpu() };
 
     #[cfg(target_arch = "x86_64")]
     debugcon::register();
