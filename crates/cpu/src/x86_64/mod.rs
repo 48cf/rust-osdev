@@ -1,12 +1,15 @@
 use core::arch::asm;
 
-use crate::{Cpu, Mmu, MmuEntry};
+use crate::{Cpu, LocalValue, Mmu, MmuEntry};
 
 pub mod msr;
 pub mod port;
 
 /// The interrupt flag in RFLAGS.
 const RFLAGS_IF: u64 = 1 << 9;
+
+/// The base of the GS segment, used as the local offset.
+const MSR_GS_BASE: u32 = 0xc000_0101;
 
 pub struct Arch;
 
@@ -116,4 +119,53 @@ impl Cpu for Arch {
             unsafe { Self::enable_interrupts() };
         }
     }
+
+    unsafe fn set_local_offset(offset: usize) {
+        // SAFETY: The MSR exists on all x86_64 CPUs and accepts any value,
+        // as segment base arithmetic wraps around. GS only points at memory,
+        // so writing it cannot violate memory safety by itself.
+        unsafe { msr::write(MSR_GS_BASE, offset as u64) };
+    }
 }
+
+// Local accesses are a single `mov` through GS. Reads are marked `readonly`,
+// so that the compiler does not assume they write memory.
+macro_rules! impl_local_value {
+    ($type:ty, $class:ident, $modifier:literal, $size:literal) => {
+        impl LocalValue for $type {
+            #[inline]
+            unsafe fn local_read(address: *const Self) -> Self {
+                let value;
+                // SAFETY: Ensured by the caller.
+                unsafe {
+                    asm!(
+                        concat!("mov {value", $modifier, "}, ", $size, " ptr gs:[{address}]"),
+                        address = in(reg) address,
+                        value = out($class) value,
+                        options(nostack, preserves_flags, readonly),
+                    )
+                };
+                value
+            }
+
+            #[inline]
+            unsafe fn local_write(address: *mut Self, value: Self) {
+                // SAFETY: Ensured by the caller.
+                unsafe {
+                    asm!(
+                        concat!("mov ", $size, " ptr gs:[{address}], {value", $modifier, "}"),
+                        address = in(reg) address,
+                        value = in($class) value,
+                        options(nostack, preserves_flags),
+                    )
+                };
+            }
+        }
+    };
+}
+
+impl_local_value!(u8, reg_byte, "", "byte");
+impl_local_value!(u16, reg, ":x", "word");
+impl_local_value!(u32, reg, ":e", "dword");
+impl_local_value!(u64, reg, ":r", "qword");
+impl_local_value!(usize, reg, ":r", "qword");

@@ -27,6 +27,78 @@ cfg_select! {
 
 base::assert_impl!(Arch: Mmu, Cpu);
 
+/// A value that can be read from and written to the current CPU's local
+/// memory with a single instruction, so that the access is not split if the
+/// code moves to another CPU.
+///
+/// The memory accessed is at the address plus the current CPU's local
+/// offset, see [`Cpu::set_local_offset`].
+///
+/// Implemented for integers up to the size of a pointer, and pointers.
+pub trait LocalValue: Copy + private::Sealed {
+    /// Reads the value at `address` plus the current CPU's local offset.
+    ///
+    /// # Safety
+    ///
+    /// The caller ensures that the memory there is valid for reads of
+    /// `Self`, aligned, initialized, and not written by other CPUs.
+    unsafe fn local_read(address: *const Self) -> Self;
+
+    /// Writes `value` to `address` plus the current CPU's local offset.
+    ///
+    /// # Safety
+    ///
+    /// The caller ensures that the memory there is valid for writes of
+    /// `Self`, aligned, and not accessed by other CPUs or through
+    /// references.
+    unsafe fn local_write(address: *mut Self, value: Self);
+}
+
+mod private {
+    pub trait Sealed {}
+
+    impl Sealed for u8 {}
+    impl Sealed for u16 {}
+    impl Sealed for u32 {}
+    impl Sealed for u64 {}
+    impl Sealed for usize {}
+
+    impl<T> Sealed for *const T {}
+    impl<T> Sealed for *mut T {}
+}
+
+// Pointers are accessed as `usize`s, with exposed provenance.
+
+impl<T> LocalValue for *const T {
+    #[inline]
+    unsafe fn local_read(address: *const Self) -> Self {
+        // SAFETY: Ensured by the caller, pointers are `usize`s.
+        let address = unsafe { usize::local_read(address.cast()) };
+        core::ptr::with_exposed_provenance(address)
+    }
+
+    #[inline]
+    unsafe fn local_write(address: *mut Self, value: Self) {
+        // SAFETY: Ensured by the caller, pointers are `usize`s.
+        unsafe { usize::local_write(address.cast(), value.expose_provenance()) };
+    }
+}
+
+impl<T> LocalValue for *mut T {
+    #[inline]
+    unsafe fn local_read(address: *const Self) -> Self {
+        // SAFETY: Ensured by the caller, pointers are `usize`s.
+        let address = unsafe { usize::local_read(address.cast()) };
+        core::ptr::with_exposed_provenance_mut(address)
+    }
+
+    #[inline]
+    unsafe fn local_write(address: *mut Self, value: Self) {
+        // SAFETY: Ensured by the caller, pointers are `usize`s.
+        unsafe { usize::local_write(address.cast(), value.expose_provenance()) };
+    }
+}
+
 pub trait MmuEntry: Sized + Copy {
     /// Returns whether the entry is marked as present.
     fn is_present(self) -> bool;
@@ -91,4 +163,13 @@ pub trait Cpu {
     /// if it has interrupts enabled, the requirements of
     /// [`Self::enable_interrupts`].
     unsafe fn restore_interrupts(state: Self::InterruptState);
+
+    /// Makes `offset` the current CPU's local offset, which [`LocalValue`]
+    /// accesses add to their address.
+    ///
+    /// # Safety
+    ///
+    /// The caller ensures that this does not invalidate code that relies on
+    /// the current offset, e.g. to find the CPU's copies of variables.
+    unsafe fn set_local_offset(offset: usize);
 }

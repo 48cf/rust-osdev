@@ -5,13 +5,17 @@ use loom::thread_local;
 #[cfg(not(loom))]
 use std::thread_local;
 
-use crate::{Cpu, Mmu, MmuEntry};
+use crate::{Cpu, LocalValue, Mmu, MmuEntry};
 
+// The loom version of the macro does not accept a `const` initializer.
 thread_local! {
     /// Whether the current thread pretends to have interrupts enabled.
-    // The loom version of the macro does not accept a `const` initializer.
     #[allow(clippy::missing_const_for_thread_local)]
     static INTERRUPTS_ENABLED: Cell<bool> = Cell::new(true);
+
+    /// The local offset of the current thread, which acts as a CPU.
+    #[allow(clippy::missing_const_for_thread_local)]
+    static LOCAL_OFFSET: Cell<usize> = Cell::new(0);
 }
 
 pub struct Arch;
@@ -73,4 +77,36 @@ impl Cpu for Arch {
             unsafe { Self::enable_interrupts() };
         }
     }
+
+    unsafe fn set_local_offset(offset: usize) {
+        LOCAL_OFFSET.with(|local| local.set(offset));
+    }
 }
+
+/// Returns the address plus the current thread's local offset.
+fn local<T>(address: *const T) -> *mut T {
+    let offset = LOCAL_OFFSET.with(Cell::get);
+    core::ptr::with_exposed_provenance_mut(address.addr().wrapping_add(offset))
+}
+
+macro_rules! impl_local_value {
+    ($($type:ty),*) => {
+        $(
+            impl LocalValue for $type {
+                #[inline]
+                unsafe fn local_read(address: *const Self) -> Self {
+                    // SAFETY: Ensured by the caller.
+                    unsafe { local(address).read() }
+                }
+
+                #[inline]
+                unsafe fn local_write(address: *mut Self, value: Self) {
+                    // SAFETY: Ensured by the caller.
+                    unsafe { local(address).write(value) };
+                }
+            }
+        )*
+    };
+}
+
+impl_local_value!(u8, u16, u32, u64, usize);
