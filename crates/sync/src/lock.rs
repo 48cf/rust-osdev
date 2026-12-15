@@ -1,6 +1,6 @@
 use core::{
     cell::UnsafeCell,
-    fmt,
+    fmt::{Debug, Formatter},
     marker::PhantomData,
     mem::ManuallyDrop,
     ops::{Deref, DerefMut},
@@ -106,8 +106,8 @@ impl<T: Default, L: Lockable> Default for Locked<T, L> {
     }
 }
 
-impl<T: fmt::Debug, L: Lockable> fmt::Debug for Locked<T, L> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl<T: Debug, L: Lockable> Debug for Locked<T, L> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
         let mut debug = f.debug_struct("Locked");
         // Never block here, the lock may be held by the caller.
         match self.try_lock() {

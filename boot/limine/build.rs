@@ -1,7 +1,7 @@
-use std::{env, path::Path};
+use std::path::Path;
 
 fn main() {
-    let dir = env::var("CARGO_MANIFEST_DIR").unwrap();
+    let dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
     let script = Path::new(&dir).join("linker.ld");
 
     println!("cargo::rerun-if-changed={}", script.display());

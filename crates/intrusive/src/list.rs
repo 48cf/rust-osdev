@@ -1,8 +1,4 @@
-use core::{
-    cell::Cell,
-    marker::PhantomData,
-    ptr::{self, NonNull},
-};
+use core::{cell::Cell, marker::PhantomData, ptr::NonNull};
 
 /// Links embedded in a node, so that it can be part of a [`List`].
 ///
@@ -17,8 +13,8 @@ pub struct Links<T> {
 impl<T> Links<T> {
     pub const fn new() -> Self {
         Self {
-            prev: Cell::new(ptr::null()),
-            next: Cell::new(ptr::null()),
+            prev: Cell::new(core::ptr::null()),
+            next: Cell::new(core::ptr::null()),
             linked: Cell::new(false),
         }
     }
@@ -103,8 +99,8 @@ where
 {
     pub const fn new() -> Self {
         Self {
-            head: ptr::null(),
-            tail: ptr::null(),
+            head: core::ptr::null(),
+            tail: core::ptr::null(),
             _tag: PhantomData,
         }
     }
@@ -147,7 +143,7 @@ where
         assert!(!links.linked.replace(true), "node is already linked");
 
         links.prev.set(self.tail);
-        links.next.set(ptr::null());
+        links.next.set(core::ptr::null());
 
         if self.tail.is_null() {
             self.head = node;
@@ -172,7 +168,7 @@ where
         let links = Self::links(node);
         assert!(!links.linked.replace(true), "node is already linked");
 
-        links.prev.set(ptr::null());
+        links.prev.set(core::ptr::null());
         links.next.set(self.head);
 
         if self.head.is_null() {
@@ -196,8 +192,8 @@ where
             return false;
         }
 
-        let prev = links.prev.replace(ptr::null());
-        let next = links.next.replace(ptr::null());
+        let prev = links.prev.replace(core::ptr::null());
+        let next = links.next.replace(core::ptr::null());
 
         // SAFETY: The node is linked into this list, ensured by the caller,
         // so its neighbors are nodes of this list, which are alive.

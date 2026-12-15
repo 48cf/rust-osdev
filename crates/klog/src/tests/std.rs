@@ -1,7 +1,6 @@
 use core::{
     cell::Cell,
-    fmt,
-    hint::spin_loop,
+    fmt::{Display, Formatter},
     sync::atomic::{AtomicBool, Ordering},
 };
 use std::{format, string::String, thread, vec::Vec};
@@ -56,8 +55,8 @@ impl<F: Fn()> OnSecondPass<F> {
     }
 }
 
-impl<F: Fn()> fmt::Display for OnSecondPass<F> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl<F: Fn()> Display for OnSecondPass<F> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
         self.passes.set(self.passes.get() + 1);
         if self.passes.get() == 2 {
             (self.f)();
@@ -264,7 +263,7 @@ fn concurrent_writers_and_reader() {
                         assert_eq!(cursor.seq(), expected.wrapping_add(lost));
                         seen += u64::from(lost);
                     }
-                    Read::Pending => spin_loop(),
+                    Read::Pending => core::hint::spin_loop(),
                     Read::Empty if finished => break seen,
                     Read::Empty => thread::yield_now(),
                 }
