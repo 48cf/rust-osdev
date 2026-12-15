@@ -1,7 +1,10 @@
 use core::mem::size_of;
 use std::format;
 
-use crate::{Errno, Result};
+use crate::{
+    Errno, Result,
+    units::{Bytes, Hertz},
+};
 
 #[test]
 fn numbers_match_linux() {
@@ -45,3 +48,44 @@ crate::static_assert!(Errno::ENOMEM.get() == 12);
 crate::static_assert!(size_of::<Errno>() == 1, "errors fit into a byte");
 crate::assert_impl!(Errno: Copy, Send, Sync, core::fmt::Display);
 crate::assert_impl!(Result<u32>: Copy);
+
+#[test]
+fn sizes_use_binary_units() {
+    assert_eq!(format!("{}", Bytes(0)), "0 B");
+    assert_eq!(format!("{}", Bytes(1023)), "1023 B");
+    assert_eq!(format!("{}", Bytes(1024)), "1 KiB");
+    assert_eq!(format!("{}", Bytes(1536)), "1.5 KiB");
+    assert_eq!(format!("{}", Bytes(2 << 30)), "2 GiB");
+    assert_eq!(format!("{}", Bytes(u64::MAX)), "16 EiB");
+}
+
+#[test]
+fn frequencies_use_decimal_units() {
+    assert_eq!(format!("{}", Hertz(999)), "999 Hz");
+    assert_eq!(format!("{}", Hertz(1_193_182)), "1.19 MHz");
+    assert_eq!(format!("{}", Hertz(3_417_645_000)), "3.42 GHz");
+}
+
+#[test]
+fn units_round_to_the_nearest_value() {
+    assert_eq!(format!("{}", Hertz(1_005)), "1.01 kHz");
+    assert_eq!(format!("{}", Hertz(1_004)), "1 kHz");
+    // Rounding up reaches the next unit.
+    assert_eq!(format!("{}", Hertz(999_999)), "1 MHz");
+    assert_eq!(format!("{}", Bytes((1 << 20) - 1)), "1 MiB");
+}
+
+#[test]
+fn units_follow_the_format() {
+    assert_eq!(format!("{:.3}", Hertz(3_417_645_000)), "3.418 GHz");
+    assert_eq!(format!("{:.0}", Bytes(1536)), "2 KiB");
+    assert_eq!(format!("{:.2}", Bytes(1024)), "1.00 KiB");
+    assert_eq!(format!("{:>9}|", Bytes(1536)), "  1.5 KiB|");
+    assert_eq!(format!("{:<9}|", Hertz(5)), "5 Hz     |");
+    assert_eq!(format!("{:*^8}", Hertz(5)), "**5 Hz**");
+    // One byte less than 16 EiB, with at most 18 decimals.
+    assert_eq!(
+        format!("{:.30}", Bytes(u64::MAX)),
+        "15.999999999999999999 EiB"
+    );
+}
