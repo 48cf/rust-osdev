@@ -1,4 +1,4 @@
-use arch::{Arch, Cpu};
+use cpu::{Arch, Cpu};
 
 use crate::{Lockable, Locked, RawSpinlock, shim::const_fn};
 

@@ -1,4 +1,4 @@
-use arch::x86_64::port::Port;
+use cpu::x86_64::port::Port;
 use klog::console::{Console, ConsoleFlags, Sink};
 
 // SAFETY: Writing to the debug port only prints a character, if anything.

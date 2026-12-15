@@ -1,4 +1,4 @@
-use arch::x86_64::port::Port;
+use cpu::x86_64::port::Port;
 use klog::console::{Console, ConsoleFlags};
 
 use crate::{Registers, Uart};

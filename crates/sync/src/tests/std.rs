@@ -1,7 +1,7 @@
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
 
-use arch::{Arch, Cpu};
+use cpu::{Arch, Cpu};
 
 use crate::{IrqSpinlock, Mutex, Park, Spinlock, WaitQueue};
 

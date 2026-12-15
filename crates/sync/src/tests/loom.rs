@@ -14,7 +14,7 @@ use loom::{
     thread,
 };
 
-use arch::{Arch, Cpu};
+use cpu::{Arch, Cpu};
 
 use crate::{Lockable, Locked, Park, RawIrqSpinlock, RawMutex, RawSpinlock, WaitQueue};
 

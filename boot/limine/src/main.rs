@@ -13,7 +13,7 @@ use core::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use arch::{Arch, Cpu};
+use cpu::{Arch, Cpu};
 
 use crate::requests::BASE_REVISION;
 

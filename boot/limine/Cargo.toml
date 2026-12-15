@@ -9,7 +9,7 @@ test = false
 bench = false
 
 [dependencies]
-arch.workspace = true
+cpu.workspace = true
 klog.workspace = true
 limine = "0.6.5"
 module.workspace = true

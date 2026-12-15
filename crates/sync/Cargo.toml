@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-arch.workspace = true
+cpu.workspace = true
 intrusive.workspace = true
 
 [target.'cfg(loom)'.dependencies]

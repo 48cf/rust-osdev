@@ -12,14 +12,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "arch"
-version = "0.1.0"
-dependencies = [
- "base",
- "loom",
-]
-
-[[package]]
 name = "base"
 version = "0.1.0"
 
@@ -34,6 +26,14 @@ name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+
+[[package]]
+name = "cpu"
+version = "0.1.0"
+dependencies = [
+ "base",
+ "loom",
+]
 
 [[package]]
 name = "generator"
@@ -55,7 +55,7 @@ version = "0.1.0"
 name = "kernel-limine"
 version = "0.1.0"
 dependencies = [
- "arch",
+ "cpu",
  "klog",
  "limine",
  "module",
@@ -138,8 +138,8 @@ dependencies = [
 name = "ns16550"
 version = "0.1.0"
 dependencies = [
- "arch",
  "base",
+ "cpu",
  "klog",
  "module",
 ]
@@ -244,7 +244,7 @@ dependencies = [
 name = "sync"
 version = "0.1.0"
 dependencies = [
- "arch",
+ "cpu",
  "intrusive",
  "loom",
 ]
