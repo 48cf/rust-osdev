@@ -1,6 +1,8 @@
 # Nuke built-in rules.
 .SUFFIXES:
 
+override comma := ,
+
 # Delete the target of a failed recipe.
 .DELETE_ON_ERROR:
 
@@ -29,6 +31,17 @@ else
     $(error Architecture $(ARCH) not supported)
 endif
 
+# Whether QEMU uses KVM, by default if the host runs the target architecture
+# and can use KVM.
+KVM := $(if $(and $(filter $(ARCH),$(shell uname -m)),$(shell test -r /dev/kvm -a -w /dev/kvm && echo yes)),yes,no)
+
+# With KVM, the host's CPU is passed through, so that the kernel sees its
+# features. Features that prevent migrating the VM, like an invariant TSC,
+# are only passed through on x86_64 with `migratable=no`.
+ifeq ($(KVM),yes)
+    override QEMU_ACCELFLAGS := -accel kvm -cpu host$(if $(filter x86_64,$(ARCH)),$(comma)migratable=no)
+endif
+
 # Cargo puts the dev profile into `debug`, all others into their own name.
 override PROFILE_DIR := $(if $(filter dev,$(PROFILE)),debug,$(PROFILE))
 override KERNEL := target/$(TARGET)/$(PROFILE_DIR)/kernel-limine
@@ -38,7 +51,7 @@ override IMAGE := $(IMAGE_DIR)/kernel.iso
 override OVMF := target/edk2-ovmf-bins/ovmf-code-$(ARCH).fd
 override QEMU_FW := -drive if=pflash,unit=0,format=raw,file=$(OVMF),readonly=on
 
-override QEMUFLAGS := $(QEMU_ARCHFLAGS) -no-reboot $(QEMUFLAGS)
+override QEMUFLAGS := $(QEMU_ARCHFLAGS) $(QEMU_ACCELFLAGS) -no-reboot $(QEMUFLAGS)
 
 .PHONY: all
 all: $(IMAGE)
