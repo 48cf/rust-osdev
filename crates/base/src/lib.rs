@@ -8,6 +8,8 @@ mod macros;
 #[cfg(test)]
 mod tests;
 
+pub mod address;
 pub mod errno;
 pub mod units;
+pub use address::PhysicalAddress;
 pub use errno::{Errno, Result};

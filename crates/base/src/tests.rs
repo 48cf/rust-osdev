@@ -2,7 +2,7 @@ use core::mem::size_of;
 use std::format;
 
 use crate::{
-    Errno, Result,
+    Errno, PhysicalAddress, Result,
     units::{Bytes, Hertz},
 };
 
@@ -88,4 +88,51 @@ fn units_follow_the_format() {
         format!("{:.30}", Bytes(u64::MAX)),
         "15.999999999999999999 EiB"
     );
+}
+
+#[test]
+fn physical_addresses_are_aligned() {
+    let address = PhysicalAddress::new(0x1234);
+    assert!(!address.is_aligned(0x1000));
+    assert!(address.is_aligned(4));
+    assert_eq!(address.align_down(0x1000), PhysicalAddress::new(0x1000));
+    assert_eq!(address.align_up(0x1000), PhysicalAddress::new(0x2000));
+    assert_eq!(address.align_up(4), address);
+    assert_eq!(
+        PhysicalAddress::new(0).align_up(0x1000),
+        PhysicalAddress::new(0)
+    );
+}
+
+#[test]
+#[should_panic = "overflowed"]
+fn aligning_up_past_the_end_panics() {
+    PhysicalAddress::new(u64::MAX).align_up(0x1000);
+}
+
+#[test]
+#[should_panic = "not a power of two"]
+fn alignments_must_be_powers_of_two() {
+    PhysicalAddress::new(0x1000).align_down(0x3000);
+}
+
+#[test]
+fn physical_addresses_are_offset() {
+    let address = PhysicalAddress::new(0x1000);
+    assert_eq!(address + 0x234, PhysicalAddress::new(0x1234));
+    assert_eq!(address - 0x1000, PhysicalAddress::new(0));
+    assert_eq!(PhysicalAddress::new(0x3000) - address, 0x2000);
+}
+
+#[test]
+#[should_panic = "overflowed"]
+fn offsetting_below_zero_panics() {
+    let _ = PhysicalAddress::new(0x1000) - 0x2000;
+}
+
+#[test]
+fn physical_addresses_are_shown_in_hex() {
+    let address = PhysicalAddress::new(0xfee0_0000);
+    assert_eq!(format!("{address}"), "0xfee00000");
+    assert_eq!(format!("{address:?}"), "PhysicalAddress(0xfee00000)");
 }
