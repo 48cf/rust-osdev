@@ -84,6 +84,7 @@ dependencies = [
  "limine",
  "module",
  "ns16550",
+ "percpu",
 ]
 
 [[package]]

@@ -5,6 +5,7 @@ PHDRS
     text    PT_LOAD FLAGS(5); /* R-X */
     rodata  PT_LOAD FLAGS(4); /* R-- */
     data    PT_LOAD FLAGS(6); /* RW- */
+    percpu  PT_LOAD FLAGS(6); /* RW- */
 }
 
 SECTIONS
@@ -34,6 +35,13 @@ SECTIONS
         __modules_end = .;
     } :rodata
 
+    /* Initial values of per-CPU variables, see the `percpu` crate. */
+    .percpu_init : ALIGN(8) {
+        __percpu_init_start = .;
+        KEEP(*(.percpu_init))
+        __percpu_init_end = .;
+    } :rodata
+
     . = ALIGN(CONSTANT(MAXPAGESIZE));
 
     .limine_requests : {
@@ -61,6 +69,18 @@ SECTIONS
         *(.bss .bss.*)
         *(COMMON)
     } :data
+
+    /* The per-CPU region of the boot CPU, see the `percpu` crate. It is the
+     * last section, so that the regions of the other CPUs can follow it, and
+     * in its own segment, as `.bss` would be written to the file if a section
+     * with contents followed it in the same segment. */
+    . = ALIGN(CONSTANT(MAXPAGESIZE));
+    .percpu : {
+        __percpu_start = .;
+        KEEP(*(.percpu))
+        . = ALIGN(CONSTANT(MAXPAGESIZE));
+        __percpu_end = .;
+    } :percpu
 
     /DISCARD/ : {
         /* Unwinding is not supported yet. */

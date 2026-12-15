@@ -15,6 +15,7 @@ intrusive = { path = "crates/intrusive" }
 klog = { path = "crates/klog" }
 module = { path = "crates/module" }
 ns16550 = { path = "drivers/ns16550" }
+percpu = { path = "crates/percpu" }
 sync = { path = "crates/sync" }
 time = { path = "crates/time" }
 

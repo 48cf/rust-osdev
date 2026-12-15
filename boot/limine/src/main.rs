@@ -21,6 +21,9 @@ use crate::requests::BASE_REVISION;
 
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
+    // SAFETY: This is the boot CPU, and nothing ran before.
+    unsafe { percpu::init_boot_cpu() };
+
     #[cfg(target_arch = "x86_64")]
     debugcon::register();
 

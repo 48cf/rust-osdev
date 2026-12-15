@@ -16,6 +16,7 @@ klog.workspace = true
 limine = "0.6.5"
 module.workspace = true
 ns16550.workspace = true
+percpu.workspace = true
 
 [lints]
 workspace = true
