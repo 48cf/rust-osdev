@@ -48,6 +48,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "init"
+version = "0.1.0"
+dependencies = [
+ "base",
+ "intrusive",
+ "klog",
+ "sync",
+]
+
+[[package]]
 name = "intrusive"
 version = "0.1.0"
 
@@ -56,6 +66,7 @@ name = "kernel-limine"
 version = "0.1.0"
 dependencies = [
  "cpu",
+ "init",
  "klog",
  "limine",
  "module",

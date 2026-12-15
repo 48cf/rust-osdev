@@ -48,6 +48,14 @@ SECTIONS
         *(.got .got.*)
     } :data
 
+    /* Tasks of the initgraph, see the `init` crate. They are writable, as
+     * they track whether they ran. */
+    .init_tasks : ALIGN(8) {
+        __init_tasks_begin = .;
+        KEEP(*(.init_tasks))
+        __init_tasks_end = .;
+    } :data
+
     .bss : {
         *(.sbss .sbss.*)
         *(.bss .bss.*)

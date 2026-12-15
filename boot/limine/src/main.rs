@@ -28,6 +28,7 @@ extern "C" fn _start() -> ! {
 
     klog::info!("kernel booting");
 
+    init::run(None);
     module::init_builtin();
 
     Arch::halt_loop();

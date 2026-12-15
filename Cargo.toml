@@ -9,6 +9,7 @@ default-members = ["crates/*", "drivers/*"]
 base = { path = "crates/base" }
 bitflags = "2.13.2"
 cpu = { path = "crates/cpu" }
+init = { path = "crates/init" }
 intrusive = { path = "crates/intrusive" }
 klog = { path = "crates/klog" }
 module = { path = "crates/module" }
