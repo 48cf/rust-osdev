@@ -9,10 +9,10 @@
 //!
 //! # Layout
 //!
-//! The ring is an array of words. Each record is a header word followed by
-//! the message, and may wrap around the end of the array. The header repeats
-//! the sequence number of the record, which tells a valid header apart from
-//! stale data left behind by an older record.
+//! The ring is an array of words. Each record is a header word, a word with
+//! its timestamp, and the message, and may wrap around the end of the array.
+//! The header repeats the sequence number of the record, which tells a valid
+//! header apart from stale data left behind by an older record.
 //!
 //! The head and the tail each pack a sequence number and a word position into
 //! a single atomic, so that reserving a record assigns its sequence number and
@@ -45,6 +45,8 @@
 mod format;
 
 use core::sync::atomic::Ordering;
+
+use time::Instant;
 
 use crate::{
     Level,
@@ -167,10 +169,14 @@ impl<const WORDS: usize> Ring<WORDS> {
     /// wrap around, and that the distance between them fits into an [`i32`].
     const VALID: () = assert!(WORDS.is_power_of_two() && WORDS >= 2 && WORDS <= 1 << 31);
 
+    /// The words of a record before its message: the header and the
+    /// timestamp.
+    const PREFIX: usize = 2;
+
     /// The maximum length of a message in this ring: [`MAX_LEN`], unless that
     /// is too large for the ring, as a record must fit into it.
-    const MAX_LEN: usize = if (WORDS - 1) * 8 < MAX_LEN {
-        (WORDS - 1) * 8
+    const MAX_LEN: usize = if (WORDS - Self::PREFIX) * 8 < MAX_LEN {
+        (WORDS - Self::PREFIX) * 8
     } else {
         MAX_LEN
     };
@@ -191,18 +197,18 @@ impl<const WORDS: usize> Ring<WORDS> {
         }
     }
 
-    /// Writes a record, returns whether it was written or
+    /// Writes a record with a timestamp, returns whether it was written or
     /// [dropped](Self::dropped).
     ///
     /// The message is formatted twice, once to measure it and once to write
     /// it. It is truncated to [`Self::MAX_LEN`] bytes, and if the second pass
     /// comes out longer than the first, to the length of the first.
-    pub fn write(&self, level: Level, args: core::fmt::Arguments<'_>) -> bool {
+    pub fn write(&self, level: Level, timestamp: Instant, args: core::fmt::Arguments<'_>) -> bool {
         let mut counter = Counter::new(Self::MAX_LEN);
         // An error only means that the message is truncated.
         let _ = core::fmt::write(&mut counter, args);
         let len = counter.len();
-        let size = len.div_ceil(8) + 1;
+        let size = Self::PREFIX + len.div_ceil(8);
 
         let Some(position) = self.reserve(size) else {
             self.dropped.fetch_add(1, Ordering::Relaxed);
@@ -220,7 +226,12 @@ impl<const WORDS: usize> Ring<WORDS> {
             Ordering::Relaxed,
         );
 
-        let mut writer = RecordWriter::new(&self.words, Self::offset(position) + 1, len);
+        // Published along with the message by committing the header.
+        self.words[(Self::offset(position) + 1) % WORDS]
+            .store(timestamp.as_nanos(), Ordering::Relaxed);
+
+        let start = Self::offset(position) + Self::PREFIX;
+        let mut writer = RecordWriter::new(&self.words, start, len);
         // An error only means that the message is truncated.
         let _ = core::fmt::write(&mut writer, args);
         let written = writer.finish();
@@ -330,8 +341,11 @@ impl<const WORDS: usize> Ring<WORDS> {
             return Read::Pending;
         }
 
+        let timestamp = self.words[(Self::offset(position) + 1) % WORDS].load(Ordering::Relaxed);
+        let timestamp = Instant::from_nanos(timestamp);
+
         let len = header.len().min(MAX_LEN);
-        let start = Self::offset(position) + 1;
+        let start = Self::offset(position) + Self::PREFIX;
         let mut word = 0;
         for (i, byte) in buf[..len].iter_mut().enumerate() {
             if i % 8 == 0 {
@@ -340,7 +354,7 @@ impl<const WORDS: usize> Ring<WORDS> {
             *byte = (word >> (i % 8 * 8)) as u8;
         }
 
-        // Pairs with the fence in `write`: if any of the words we copied were
+        // Pairs with the fence in `write`: if any of the words we loaded were
         // overwritten, the tail we load next shows that the record was evicted.
         fence(Ordering::Acquire);
         let tail = Position::unpack(self.tail.load(Ordering::Relaxed));
@@ -353,6 +367,7 @@ impl<const WORDS: usize> Ring<WORDS> {
         Read::Record(Record {
             seq: position.seq,
             level: header.level(),
+            timestamp,
             len,
         })
     }
@@ -436,6 +451,8 @@ pub enum Read {
 pub struct Record {
     pub seq: u32,
     pub level: Level,
+    /// When the record was written.
+    pub timestamp: Instant,
     /// The length of the message in bytes.
     pub len: usize,
 }

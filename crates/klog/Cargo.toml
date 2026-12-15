@@ -5,10 +5,11 @@ edition = "2024"
 
 [dependencies]
 base.workspace = true
-bitflags.workspace = true
+time.workspace = true
 
 # Only used by consoles, which are not built under loom.
 [target.'cfg(not(loom))'.dependencies]
+bitflags.workspace = true
 intrusive.workspace = true
 sync.workspace = true
 

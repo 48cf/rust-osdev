@@ -14,6 +14,7 @@ klog = { path = "crates/klog" }
 module = { path = "crates/module" }
 ns16550 = { path = "drivers/ns16550" }
 sync = { path = "crates/sync" }
+time = { path = "crates/time" }
 
 [workspace.lints.rust]
 # Crates with loom tests switch implementations on this cfg.

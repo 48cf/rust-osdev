@@ -29,7 +29,7 @@ pub static LOG: Ring<8192> = Ring::new();
 #[cfg(not(loom))]
 pub fn log(level: Level, args: core::fmt::Arguments<'_>) {
     // A dropped record is counted by the ring, there is nothing else to do.
-    let _ = LOG.write(level, args);
+    let _ = LOG.write(level, time::now(), args);
     console::flush();
 }
 

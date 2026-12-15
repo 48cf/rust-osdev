@@ -6,6 +6,7 @@ use core::{
 
 use intrusive::{Links, List, Node};
 use sync::Spinlock;
+use time::Instant;
 
 use crate::{Cursor, LOG, Level, MAX_LEN, Read, Ring, ring::seq_before};
 
@@ -165,6 +166,7 @@ impl Consoles {
                 if state.consoles.iter().any(|console| !console.is_boot()) {
                     ring.write(
                         Level::Info,
+                        time::now(),
                         format_args!("Ignored boot console \"{}\"", console.name()),
                     );
                     break 'locked;
@@ -178,6 +180,7 @@ impl Consoles {
                     state.unlink(boot);
                     ring.write(
                         Level::Info,
+                        time::now(),
                         format_args!("Disabled boot console \"{}\"", boot.name()),
                     );
                 }
@@ -190,6 +193,7 @@ impl Consoles {
             unsafe { *console.cursor.get() = Some(ring.cursor()) };
             ring.write(
                 Level::Info,
+                time::now(),
                 format_args!(
                     "Enabled {}console \"{}\"",
                     if console.is_boot() { "boot " } else { "" },
@@ -279,7 +283,17 @@ impl State {
                     Read::Record(record) => {
                         let message = core::str::from_utf8(&self.buf[..record.len])
                             .unwrap_or("<invalid UTF-8>");
-                        writeln!(&mut out, "[{:<5}] {message}", record.level)
+                        let since_boot = record.timestamp.duration_since(Instant::BOOT);
+                        let (seconds, micros) = (since_boot.as_secs(), since_boot.subsec_micros());
+                        let color = match record.level {
+                            Level::Error => "\x1b[31m",
+                            Level::Warn => "\x1b[33m",
+                            Level::Info => "",
+                            Level::Debug => "\x1b[36m",
+                            Level::Trace => "\x1b[90m",
+                        };
+                        let reset = if color.is_empty() { "" } else { "\x1b[0m" };
+                        writeln!(out, "[{seconds:>3}.{micros:06}] {color}{message}{reset}")
                     }
                     Read::Lost(count) => writeln!(out, "[{count} record(s) lost]"),
                     Read::Pending | Read::Empty => break,

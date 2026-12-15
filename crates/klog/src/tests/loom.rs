@@ -8,6 +8,7 @@
 //! see [`loom::model::Builder::preemption_bound`].
 
 use loom::{sync::Arc, thread};
+use time::Instant;
 
 use crate::{Level, MAX_LEN, Read, Ring};
 
@@ -24,7 +25,9 @@ fn spawn_writer<const WORDS: usize>(
     message: &'static str,
 ) -> thread::JoinHandle<()> {
     let ring = ring.clone();
-    thread::spawn(move || assert!(ring.write(Level::Info, format_args!("{message}"))))
+    thread::spawn(move || {
+        assert!(ring.write(Level::Info, Instant::BOOT, format_args!("{message}")))
+    })
 }
 
 #[test]
@@ -53,12 +56,12 @@ fn records_are_published() {
 
 #[test]
 fn overwritten_records_are_not_read() {
-    // Each record takes two words, so the ring holds two of them, and the
+    // Each record takes three words, so the ring holds two of them, and the
     // second writer has to evict the first record, possibly while it is read.
     model(|| {
-        let ring = Arc::new(Ring::<4>::new());
+        let ring = Arc::new(Ring::<8>::new());
         let mut cursor = ring.cursor();
-        assert!(ring.write(Level::Info, format_args!("XXXXXXXX")));
+        assert!(ring.write(Level::Info, Instant::BOOT, format_args!("XXXXXXXX")));
 
         let writers = [
             spawn_writer(&ring, "AAAAAAAA"),
@@ -97,23 +100,24 @@ fn overwritten_records_are_not_read() {
 fn reservations_do_not_overlap() {
     // A writer may load the tail, and only load the head after the other
     // writer has gone once around the ring. The records must still all fit.
+    // Each record takes three words, so the ring holds two of them.
     model(|| {
-        let ring = Arc::new(Ring::<4>::new());
+        let ring = Arc::new(Ring::<8>::new());
         let mut cursor = ring.cursor();
-        assert!(ring.write(Level::Info, format_args!("XXXXXXXX")));
+        assert!(ring.write(Level::Info, Instant::BOOT, format_args!("XXXXXXXX")));
 
         // Records may be dropped here, when the oldest one is still written.
         let first = {
             let ring = ring.clone();
             thread::spawn(move || {
-                ring.write(Level::Info, format_args!("AAAAAAAA"));
+                ring.write(Level::Info, Instant::BOOT, format_args!("AAAAAAAA"));
             })
         };
         let second = {
             let ring = ring.clone();
             thread::spawn(move || {
                 for _ in 0..2 {
-                    ring.write(Level::Info, format_args!("BBBBBBBB"));
+                    ring.write(Level::Info, Instant::BOOT, format_args!("BBBBBBBB"));
                 }
             })
         };

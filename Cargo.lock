@@ -71,6 +71,7 @@ dependencies = [
  "intrusive",
  "loom",
  "sync",
+ "time",
 ]
 
 [[package]]

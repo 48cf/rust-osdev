@@ -1,6 +1,8 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 use std::{string::String, sync::Mutex};
 
+use time::Instant;
+
 use crate::{
     Level, Ring,
     console::{Console, ConsoleFlags, Consoles, Sink},
@@ -42,11 +44,11 @@ fn register_prints_the_backlog() {
     static CONSOLES: Consoles = Consoles::new();
     static SINK: Collect = Collect::new();
 
-    RING.write(Level::Info, format_args!("early"));
-    RING.write(Level::Warn, format_args!("boot"));
+    RING.write(Level::Info, Instant::BOOT, format_args!("early"));
+    RING.write(Level::Warn, Instant::BOOT, format_args!("boot"));
 
     CONSOLES.register(&RING, console!(&SINK));
-    let expected = "[INFO ] early\n[WARN ] boot\n[INFO ] Enabled console \"test\"\n";
+    let expected = "[  0.000000] early\n[  0.000000] \x1b[33mboot\x1b[0m\n[  0.000000] Enabled console \"test\"\n";
     assert_eq!(SINK.take(), expected);
 }
 
@@ -62,11 +64,11 @@ fn flush_prints_to_all_consoles() {
     FIRST.take();
     SECOND.take();
 
-    RING.write(Level::Error, format_args!("oops {}", 1));
+    RING.write(Level::Error, Instant::BOOT, format_args!("oops {}", 1));
     CONSOLES.flush(&RING);
 
     for sink in [&FIRST, &SECOND] {
-        assert_eq!(sink.take(), "[ERROR] oops 1\n");
+        assert_eq!(sink.take(), "[  0.000000] \x1b[31moops 1\x1b[0m\n");
     }
 }
 
@@ -79,13 +81,13 @@ fn lost_records_are_reported() {
     CONSOLES.register(&RING, console!(&SINK));
     SINK.take();
 
-    // Each record takes two words, so the first two are overwritten.
+    // Each record takes three words, so the first four are overwritten.
     for i in 0..6 {
-        RING.write(Level::Info, format_args!("{i}"));
+        RING.write(Level::Info, Instant::BOOT, format_args!("{i}"));
     }
     CONSOLES.flush(&RING);
 
-    let expected = "[2 record(s) lost]\n[INFO ] 2\n[INFO ] 3\n[INFO ] 4\n[INFO ] 5\n";
+    let expected = "[4 record(s) lost]\n[  0.000000] 4\n[  0.000000] 5\n";
     assert_eq!(SINK.take(), expected);
 }
 
@@ -101,7 +103,8 @@ struct Nested {
 impl Sink for Nested {
     fn write_str(&self, s: &str) {
         if self.armed.swap(false, Ordering::Relaxed) {
-            self.ring.write(Level::Info, format_args!("nested"));
+            self.ring
+                .write(Level::Info, Instant::BOOT, format_args!("nested"));
             // Fails to get the lock, so the outer flush prints the record.
             self.consoles.flush(self.ring);
         }
@@ -127,12 +130,12 @@ fn records_written_while_flushing_are_printed() {
     NESTED.collect.take();
     NESTED.armed.store(true, Ordering::Relaxed);
 
-    RING.write(Level::Info, format_args!("outer"));
+    RING.write(Level::Info, Instant::BOOT, format_args!("outer"));
     CONSOLES.flush(&RING);
 
     // The nested record is written after the first console finished, so it
     // only gets printed there because the flush checks again after unlocking.
-    let expected = "[INFO ] outer\n[INFO ] nested\n";
+    let expected = "[  0.000000] outer\n[  0.000000] nested\n";
     assert_eq!(FIRST.take(), expected);
     assert_eq!(NESTED.collect.take(), expected);
 }
@@ -159,13 +162,13 @@ fn panic_flush_ignores_the_lock() {
     SINK.take();
 
     CONSOLES.leak_lock();
-    RING.write(Level::Error, format_args!("panicked"));
+    RING.write(Level::Error, Instant::BOOT, format_args!("panicked"));
     CONSOLES.flush(&RING);
     assert_eq!(SINK.take(), "");
 
     // SAFETY: Nothing else uses these consoles.
     unsafe { CONSOLES.panic_flush(&RING) };
-    assert_eq!(SINK.take(), "[ERROR] panicked\n");
+    assert_eq!(SINK.take(), "[  0.000000] \x1b[31mpanicked\x1b[0m\n");
 }
 
 #[test]
@@ -183,10 +186,10 @@ fn unregister_stops_printing() {
     FIRST.take();
     SECOND.take();
 
-    RING.write(Level::Info, format_args!("after"));
+    RING.write(Level::Info, Instant::BOOT, format_args!("after"));
     CONSOLES.flush(&RING);
     assert_eq!(FIRST.take(), "");
-    assert_eq!(SECOND.take(), "[INFO ] after\n");
+    assert_eq!(SECOND.take(), "[  0.000000] after\n");
 }
 
 #[test]
@@ -196,16 +199,16 @@ fn registering_again_prints_the_backlog_again() {
     static SINK: Collect = Collect::new();
 
     let console = console!(&SINK);
-    RING.write(Level::Info, format_args!("early"));
+    RING.write(Level::Info, Instant::BOOT, format_args!("early"));
     CONSOLES.register(&RING, console);
     assert!(CONSOLES.unregister(console));
     SINK.take();
 
     // Prints the line from registering it the first time too.
     CONSOLES.register(&RING, console);
-    let expected = "[INFO ] early\n\
-                    [INFO ] Enabled console \"test\"\n\
-                    [INFO ] Enabled console \"test\"\n";
+    let expected = "[  0.000000] early\n\
+                    [  0.000000] Enabled console \"test\"\n\
+                    [  0.000000] Enabled console \"test\"\n";
     assert_eq!(SINK.take(), expected);
 }
 
@@ -219,25 +222,25 @@ fn boot_consoles_are_disabled_by_a_real_console() {
 
     CONSOLES.register(&RING, console!("first", ConsoleFlags::BOOT, &FIRST));
     CONSOLES.register(&RING, console!("second", ConsoleFlags::BOOT, &SECOND));
-    RING.write(Level::Info, format_args!("early"));
+    RING.write(Level::Info, Instant::BOOT, format_args!("early"));
     CONSOLES.register(&RING, console!("real", ConsoleFlags::empty(), &REAL));
-    RING.write(Level::Info, format_args!("late"));
+    RING.write(Level::Info, Instant::BOOT, format_args!("late"));
     CONSOLES.flush(&RING);
 
     // The boot consoles print the record that was not flushed yet.
-    let boot = "[INFO ] Enabled boot console \"first\"\n\
-                [INFO ] Enabled boot console \"second\"\n\
-                [INFO ] early\n";
+    let boot = "[  0.000000] Enabled boot console \"first\"\n\
+                [  0.000000] Enabled boot console \"second\"\n\
+                [  0.000000] early\n";
     for sink in [&FIRST, &SECOND] {
         assert_eq!(sink.take(), boot);
     }
-    let expected = "[INFO ] Enabled boot console \"first\"\n\
-                    [INFO ] Enabled boot console \"second\"\n\
-                    [INFO ] early\n\
-                    [INFO ] Disabled boot console \"first\"\n\
-                    [INFO ] Disabled boot console \"second\"\n\
-                    [INFO ] Enabled console \"real\"\n\
-                    [INFO ] late\n";
+    let expected = "[  0.000000] Enabled boot console \"first\"\n\
+                    [  0.000000] Enabled boot console \"second\"\n\
+                    [  0.000000] early\n\
+                    [  0.000000] Disabled boot console \"first\"\n\
+                    [  0.000000] Disabled boot console \"second\"\n\
+                    [  0.000000] Enabled console \"real\"\n\
+                    [  0.000000] late\n";
     assert_eq!(REAL.take(), expected);
 }
 
@@ -251,15 +254,59 @@ fn boot_consoles_are_ignored_after_a_real_console() {
     CONSOLES.register(&RING, console!("real", ConsoleFlags::empty(), &REAL));
     let boot = console!("boot", ConsoleFlags::BOOT, &BOOT);
     CONSOLES.register(&RING, boot);
-    RING.write(Level::Info, format_args!("late"));
+    RING.write(Level::Info, Instant::BOOT, format_args!("late"));
     CONSOLES.flush(&RING);
 
     assert_eq!(BOOT.take(), "");
     assert_eq!(
         REAL.take(),
-        "[INFO ] Enabled console \"real\"\n\
-         [INFO ] Ignored boot console \"boot\"\n\
-         [INFO ] late\n"
+        "[  0.000000] Enabled console \"real\"\n\
+         [  0.000000] Ignored boot console \"boot\"\n\
+         [  0.000000] late\n"
     );
     assert!(!CONSOLES.unregister(boot));
+}
+
+#[test]
+fn records_show_their_time_and_level() {
+    static RING: Ring<64> = Ring::new();
+    static CONSOLES: Consoles = Consoles::new();
+    static SINK: Collect = Collect::new();
+
+    CONSOLES.register(&RING, console!(&SINK));
+    SINK.take();
+
+    RING.write(
+        Level::Error,
+        Instant::from_nanos(1_234_567_890),
+        format_args!("error"),
+    );
+    RING.write(
+        Level::Warn,
+        Instant::from_nanos(12_000_999),
+        format_args!("warn"),
+    );
+    RING.write(
+        Level::Info,
+        Instant::from_nanos(999_999_999_999),
+        format_args!("info"),
+    );
+    RING.write(
+        Level::Debug,
+        Instant::from_nanos(1_000),
+        format_args!("debug"),
+    );
+    RING.write(
+        Level::Trace,
+        Instant::from_nanos(5_000_000_000_000),
+        format_args!("trace"),
+    );
+    CONSOLES.flush(&RING);
+
+    let expected = "[  1.234567] \x1b[31merror\x1b[0m\n\
+                    [  0.012000] \x1b[33mwarn\x1b[0m\n\
+                    [999.999999] info\n\
+                    [  0.000001] \x1b[36mdebug\x1b[0m\n\
+                    [5000.000000] \x1b[90mtrace\x1b[0m\n";
+    assert_eq!(SINK.take(), expected);
 }
