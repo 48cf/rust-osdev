@@ -2,6 +2,8 @@ use core::arch::asm;
 
 use crate::{Cpu, LocalValue, Mmu, MmuEntry};
 
+pub mod gdt;
+pub mod idt;
 pub mod msr;
 pub mod port;
 
@@ -28,32 +30,6 @@ impl Mmu for Arch {
     fn get_page_size() -> usize {
         todo!()
     }
-}
-
-/// Reads the timestamp counter after all earlier instructions completed,
-/// so that the time read is not earlier than any of them, e.g. a load that
-/// observed another CPU's write.
-///
-/// `lfence` always waits for earlier instructions on Intel CPUs, and on
-/// AMD CPUs starting with Zen 2. Older AMD CPUs only do so with `DE_CFG[1]`
-/// set to 1, otherwise the read is not ordered.
-pub fn rdtsc() -> u64 {
-    let (low, high): (u32, u32);
-    // Not marked `nomem`, so that the compiler keeps the read in place
-    // relative to memory accesses, e.g. those it measures.
-    //
-    // SAFETY: Fencing and reading the timestamp counter have no side
-    // effects, and are allowed in the kernel.
-    unsafe {
-        asm!(
-            "lfence",
-            "rdtsc",
-            out("eax") low,
-            out("edx") high,
-            options(nostack, preserves_flags),
-        )
-    };
-    u64::from(high) << 32 | u64::from(low)
 }
 
 impl Arch {
@@ -125,6 +101,57 @@ impl Cpu for Arch {
         // as segment base arithmetic wraps around. GS only points at memory,
         // so writing it cannot violate memory safety by itself.
         unsafe { msr::write(MSR_GS_BASE, offset as u64) };
+    }
+}
+
+/// Reads the timestamp counter after all earlier instructions completed,
+/// so that the time read is not earlier than any of them, e.g. a load that
+/// observed another CPU's write.
+///
+/// `lfence` always waits for earlier instructions on Intel CPUs, and on
+/// AMD CPUs starting with Zen 2. Older AMD CPUs only do so with `DE_CFG[1]`
+/// set to 1, otherwise the read is not ordered.
+pub fn rdtsc() -> u64 {
+    let (low, high): (u32, u32);
+    // Not marked `nomem`, so that the compiler keeps the read in place
+    // relative to memory accesses, e.g. those it measures.
+    //
+    // SAFETY: Fencing and reading the timestamp counter have no side
+    // effects, and are allowed in the kernel.
+    unsafe {
+        asm!(
+            "lfence",
+            "rdtsc",
+            out("eax") low,
+            out("edx") high,
+            options(nostack, preserves_flags),
+        )
+    };
+    u64::from(high) << 32 | u64::from(low)
+}
+
+/// Returns the address that caused the last page fault, from CR2.
+pub fn cr2() -> u64 {
+    let address;
+    // SAFETY: Reading CR2 has no side effects.
+    unsafe { asm!("mov {}, cr2", out(reg) address, options(nomem, nostack, preserves_flags)) };
+    address
+}
+
+/// The operand of `lgdt` and `lidt`.
+#[repr(C, packed(2))]
+struct TablePointer {
+    /// The size of the table minus 1.
+    limit: u16,
+    base: u64,
+}
+
+impl TablePointer {
+    fn new(base: *const u8, size: usize) -> Self {
+        Self {
+            limit: u16::try_from(size - 1).expect("the table is too large"),
+            base: base.addr() as u64,
+        }
     }
 }
 
