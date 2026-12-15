@@ -2,6 +2,7 @@ use core::arch::asm;
 
 use crate::{Cpu, Mmu, MmuEntry};
 
+pub mod msr;
 pub mod port;
 
 /// The interrupt flag in RFLAGS.
@@ -24,6 +25,32 @@ impl Mmu for Arch {
     fn get_page_size() -> usize {
         todo!()
     }
+}
+
+/// Reads the timestamp counter after all earlier instructions completed,
+/// so that the time read is not earlier than any of them, e.g. a load that
+/// observed another CPU's write.
+///
+/// `lfence` always waits for earlier instructions on Intel CPUs, and on
+/// AMD CPUs starting with Zen 2. Older AMD CPUs only do so with `DE_CFG[1]`
+/// set to 1, otherwise the read is not ordered.
+pub fn rdtsc() -> u64 {
+    let (low, high): (u32, u32);
+    // Not marked `nomem`, so that the compiler keeps the read in place
+    // relative to memory accesses, e.g. those it measures.
+    //
+    // SAFETY: Fencing and reading the timestamp counter have no side
+    // effects, and are allowed in the kernel.
+    unsafe {
+        asm!(
+            "lfence",
+            "rdtsc",
+            out("eax") low,
+            out("edx") high,
+            options(nostack, preserves_flags),
+        )
+    };
+    u64::from(high) << 32 | u64::from(low)
 }
 
 impl Arch {
