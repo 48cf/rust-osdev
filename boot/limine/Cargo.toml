@@ -9,6 +9,7 @@ test = false
 bench = false
 
 [dependencies]
+arch.workspace = true
 cpu.workspace = true
 init.workspace = true
 klog.workspace = true

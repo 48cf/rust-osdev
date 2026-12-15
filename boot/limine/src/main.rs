@@ -5,7 +5,9 @@
 mod debugcon;
 mod requests;
 
-// Built-in modules, which are only linked if referred to.
+// Built-in modules and the init tasks of `arch`, which are only linked if
+// referred to.
+use arch as _;
 use ns16550 as _;
 
 use core::{
