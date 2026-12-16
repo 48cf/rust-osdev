@@ -13,8 +13,9 @@ use crate::{
     direct_map,
 };
 
-/// The largest order of the roots of a region, so that its trees stay small.
-const MAX_ROOT_ORDER: u32 = 10;
+/// The largest order of the roots of a region, so that its trees stay small,
+/// which is also the largest order of blocks that can be allocated.
+pub(crate) const MAX_ROOT_ORDER: u32 = 10;
 
 /// The smallest region that is added, as smaller ones are mostly metadata.
 const MIN_REGION_SIZE: u64 = 64 * 1024;

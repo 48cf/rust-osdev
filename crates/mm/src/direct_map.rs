@@ -1,6 +1,13 @@
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 use base::PhysicalAddress;
+use cpu::{Arch, Mmu};
+
+use crate::pages::MAX_ROOT_ORDER;
+
+/// The alignment of the direct map, that of the largest block of pages, so
+/// that blocks of pages are aligned to their size in the direct map too.
+const ALIGNMENT: u64 = Arch::PAGE_SIZE << MAX_ROOT_ORDER;
 
 /// The virtual address of physical address 0 in the direct map.
 static OFFSET: AtomicUsize = AtomicUsize::new(0);
@@ -13,12 +20,22 @@ fn offset() -> usize {
 
 /// Sets where the direct map starts.
 ///
+/// # Panics
+///
+/// Panics if `offset` is not aligned to the largest block of pages, 4 MiB
+/// with 4 KiB pages, as allocations rely on blocks being aligned to their
+/// size.
+///
 /// # Safety
 ///
 /// The caller ensures that `offset` is the virtual address of physical
 /// address 0 in a direct map of all RAM, and that this is called before any
 /// code uses the direct map and before other CPUs run.
 pub unsafe fn set_direct_map(offset: usize) {
+    assert!(
+        (offset as u64).is_multiple_of(ALIGNMENT),
+        "the direct map at {offset:#x} is not aligned to {ALIGNMENT:#x}"
+    );
     OFFSET.store(offset, Ordering::Relaxed);
 }
 
