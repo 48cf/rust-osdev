@@ -79,6 +79,7 @@ name = "kernel-limine"
 version = "0.1.0"
 dependencies = [
  "arch",
+ "base",
  "cpu",
  "init",
  "klog",

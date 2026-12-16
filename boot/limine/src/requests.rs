@@ -4,7 +4,10 @@
 //! writes the responses into them before jumping to the kernel. The linker
 //! script keeps the sections and orders them.
 
-use limine::{BaseRevision, RequestsEndMarker, RequestsStartMarker, request::HhdmRequest};
+use limine::{
+    BaseRevision, RequestsEndMarker, RequestsStartMarker,
+    request::{HhdmRequest, MemmapRequest},
+};
 
 #[used]
 #[unsafe(link_section = ".limine_requests_start")]
@@ -22,6 +25,11 @@ pub static BASE_REVISION: BaseRevision = BaseRevision::with_revision(6);
 #[used]
 #[unsafe(link_section = ".limine_requests")]
 pub static HHDM: HhdmRequest = HhdmRequest::new();
+
+/// The physical memory, and what it is used for.
+#[used]
+#[unsafe(link_section = ".limine_requests")]
+pub static MEMMAP: MemmapRequest = MemmapRequest::new();
 
 #[used]
 #[unsafe(link_section = ".limine_requests_end")]
