@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use core::{cell::UnsafeCell, mem::MaybeUninit, ops::Range};
+use core::{cell::UnsafeCell, mem::MaybeUninit, ops::Range, ptr::NonNull};
 
 use base::{PhysicalAddress, units::Bytes};
 use cpu::{Arch, Mmu};
@@ -132,7 +132,7 @@ impl PageAllocator {
         let mut inner = self.inner.lock();
         // SAFETY: The descriptor stays in place and is never freed or mutably
         // borrowed, ensured by the caller.
-        unsafe { inner.regions.push_back(&*region) };
+        unsafe { inner.regions.push_back(NonNull::from(&*region)) };
         inner.total += free;
         inner.free += free;
         true

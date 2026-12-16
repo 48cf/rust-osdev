@@ -137,9 +137,12 @@ where
     /// # Safety
     ///
     /// The caller ensures that the node stays alive, in place and not
-    /// mutably borrowed until it is unlinked from this list.
-    pub unsafe fn push_back(&mut self, node: &T) {
-        let links = Self::links(node);
+    /// mutably borrowed until it is unlinked from this list. The list keeps
+    /// the pointer, and hands it back, e.g. from [`Self::pop_front`].
+    pub unsafe fn push_back(&mut self, node: NonNull<T>) {
+        // SAFETY: The node is alive, ensured by the caller.
+        let links = T::links(unsafe { node.as_ref() });
+        let node = node.as_ptr().cast_const();
         assert!(!links.linked.replace(true), "node is already linked");
 
         links.prev.set(self.tail);
@@ -149,7 +152,7 @@ where
             self.head = node;
         } else {
             // SAFETY: Linked nodes are alive.
-            unsafe { Self::links(&*self.tail).next.set(node) };
+            unsafe { T::links(&*self.tail).next.set(node) };
         }
         self.tail = node;
     }
@@ -163,9 +166,12 @@ where
     /// # Safety
     ///
     /// The caller ensures that the node stays alive, in place and not
-    /// mutably borrowed until it is unlinked from this list.
-    pub unsafe fn push_front(&mut self, node: &T) {
-        let links = Self::links(node);
+    /// mutably borrowed until it is unlinked from this list. The list keeps
+    /// the pointer, and hands it back, e.g. from [`Self::pop_front`].
+    pub unsafe fn push_front(&mut self, node: NonNull<T>) {
+        // SAFETY: The node is alive, ensured by the caller.
+        let links = T::links(unsafe { node.as_ref() });
+        let node = node.as_ptr().cast_const();
         assert!(!links.linked.replace(true), "node is already linked");
 
         links.prev.set(core::ptr::null());
@@ -175,7 +181,7 @@ where
             self.tail = node;
         } else {
             // SAFETY: Linked nodes are alive.
-            unsafe { Self::links(&*self.head).prev.set(node) };
+            unsafe { T::links(&*self.head).prev.set(node) };
         }
         self.head = node;
     }
@@ -187,7 +193,7 @@ where
     /// The caller ensures that the node is not linked into
     /// another list with this tag.
     pub unsafe fn unlink(&mut self, node: &T) -> bool {
-        let links = Self::links(node);
+        let links = T::links(node);
         if !links.linked.replace(false) {
             return false;
         }
@@ -201,13 +207,13 @@ where
             if prev.is_null() {
                 self.head = next;
             } else {
-                Self::links(&*prev).next.set(next);
+                T::links(&*prev).next.set(next);
             }
 
             if next.is_null() {
                 self.tail = prev;
             } else {
-                Self::links(&*next).prev.set(prev);
+                T::links(&*next).prev.set(prev);
             }
         }
         true
@@ -227,10 +233,6 @@ where
         // SAFETY: The tail is alive and linked into this list.
         unsafe { self.unlink(tail.as_ref()) };
         Some(tail)
-    }
-
-    fn links(node: &T) -> &Links<T> {
-        <T as Node<Tag>>::links(node)
     }
 }
 
@@ -253,7 +255,7 @@ where
         // SAFETY: Linked nodes are alive and not mutably borrowed, and they
         // stay linked while the list is borrowed, as unlinking needs `&mut`.
         let node = unsafe { self.next.as_ref()? };
-        self.next = List::<T, Tag>::links(node).next.get();
+        self.next = T::links(node).next.get();
         Some(node)
     }
 }

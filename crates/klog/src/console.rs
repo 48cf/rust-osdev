@@ -1,6 +1,7 @@
 use core::{
     cell::UnsafeCell,
     fmt::Write,
+    ptr::NonNull,
     sync::atomic::{Ordering, fence},
 };
 
@@ -187,7 +188,7 @@ impl Consoles {
             }
 
             // SAFETY: The console lives forever and is only borrowed immutably.
-            unsafe { state.consoles.push_back(console) };
+            unsafe { state.consoles.push_back(NonNull::from(console)) };
             // SAFETY: We hold the lock, and the console is registered only
             // with us.
             unsafe { *console.cursor.get() = Some(ring.cursor()) };

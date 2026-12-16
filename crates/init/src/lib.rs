@@ -6,7 +6,10 @@ extern crate std;
 #[cfg(test)]
 mod tests;
 
-use core::cell::{Cell, UnsafeCell};
+use core::{
+    cell::{Cell, UnsafeCell},
+    ptr::NonNull,
+};
 
 use intrusive::{Links, List, Node};
 use sync::Spinlock;
@@ -252,7 +255,7 @@ where
             if task.wanted.get() && !task.counted.replace(true) {
                 count(task);
                 if task.unreached.get() == 0 {
-                    ready.push_back(task);
+                    ready.push_back(NonNull::from(task));
                 }
             }
         }
@@ -277,7 +280,7 @@ where
                     let unreached = waiting.unreached.get() - 1;
                     waiting.unreached.set(unreached);
                     if unreached == 0 {
-                        ready.push_back(waiting);
+                        ready.push_back(NonNull::from(waiting));
                     }
                 }
             }
@@ -306,13 +309,18 @@ unsafe fn link(task: &'static Task) {
     }
     for edge in task.requires {
         // SAFETY: Ensured by the caller. The edge is a static.
-        unsafe { edge.stage.state().required_by.push_back(edge) };
+        unsafe {
+            edge.stage
+                .state()
+                .required_by
+                .push_back(NonNull::from(edge))
+        };
     }
     for edge in task.entails {
         // SAFETY: Ensured by the caller.
         let stage = unsafe { edge.stage.state() };
         // SAFETY: The edge is a static.
-        unsafe { stage.entailed_by.push_back(edge) };
+        unsafe { stage.entailed_by.push_back(NonNull::from(edge)) };
         stage.pending += 1;
     }
 }
@@ -336,7 +344,7 @@ unsafe fn want_stage(stage: &'static Stage) {
         for edge in state.entailed_by.iter() {
             if !edge.task.wanted.replace(true) {
                 // SAFETY: Tasks are statics.
-                unsafe { queue.push_back(edge.task) };
+                unsafe { queue.push_back(NonNull::from(edge.task)) };
             }
         }
     };

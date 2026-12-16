@@ -192,7 +192,7 @@ fn nodes_are_kept_in_order<B: Rules>() {
     let mut tree = Tree::<Item, B>::new();
     for item in &items {
         // SAFETY: The items outlive the tree.
-        unsafe { tree.insert(item) };
+        unsafe { tree.insert(NonNull::from(item)) };
         check(&tree);
     }
     assert_eq!(check(&tree), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
@@ -207,7 +207,7 @@ fn sorted_inserts_stay_balanced<B: Rules>() {
     let mut tree = Tree::<Item, B>::new();
     for item in &items {
         // SAFETY: The items outlive the tree.
-        unsafe { tree.insert(item) };
+        unsafe { tree.insert(NonNull::from(item)) };
     }
     assert_eq!(check(&tree), values);
 
@@ -226,7 +226,7 @@ fn equal_keys_keep_their_insertion_order<B: Rules>() {
     let mut tree = Tree::<Item, B>::new();
     for item in &items {
         // SAFETY: The items outlive the tree.
-        unsafe { tree.insert(item) };
+        unsafe { tree.insert(NonNull::from(item)) };
     }
     let ids: Vec<usize> = tree.iter().map(|item| item.id).collect();
     assert_eq!(ids, [1, 4, 0, 2, 3]);
@@ -238,7 +238,7 @@ fn bounds_find_the_first_fitting_node<B: Rules>() {
     let mut tree = Tree::<Item, B>::new();
     for item in &items {
         // SAFETY: The items outlive the tree.
-        unsafe { tree.insert(item) };
+        unsafe { tree.insert(NonNull::from(item)) };
     }
 
     assert_eq!(tree.find(&20).map(|cursor| cursor.get().id), Some(1));
@@ -261,7 +261,7 @@ fn cursors_walk_in_order<B: Rules>() {
     let mut tree = Tree::<Item, B>::new();
     for item in &items {
         // SAFETY: The items outlive the tree.
-        unsafe { tree.insert(item) };
+        unsafe { tree.insert(NonNull::from(item)) };
     }
 
     let mut forward = Vec::new();
@@ -291,12 +291,20 @@ fn nodes_can_be_placed_by_hand<B: Rules>() {
     let mut tree = Tree::<Item, B>::new();
     // SAFETY: The items outlive the tree, and parents are linked into it.
     unsafe {
-        tree.insert_child(None, Side::Left, &items[0]);
-        tree.insert_child(Some(NonNull::from(&items[0])), Side::Left, &items[1]);
-        tree.insert_child(Some(NonNull::from(&items[0])), Side::Right, &items[2]);
+        tree.insert_child(None, Side::Left, NonNull::from(&items[0]));
+        tree.insert_child(
+            Some(NonNull::from(&items[0])),
+            Side::Left,
+            NonNull::from(&items[1]),
+        );
+        tree.insert_child(
+            Some(NonNull::from(&items[0])),
+            Side::Right,
+            NonNull::from(&items[2]),
+        );
         // As found with a cursor, without borrowing the tree.
         let parent = tree.cursor(&items[1]).as_ptr();
-        tree.insert_child(Some(parent), Side::Right, &items[3]);
+        tree.insert_child(Some(parent), Side::Right, NonNull::from(&items[3]));
     }
     let ids: Vec<usize> = tree.iter().map(|item| item.id).collect();
     assert_eq!(ids, [1, 3, 0, 2]);
@@ -308,9 +316,17 @@ fn taken_places_panic<B: Rules>() {
     let mut tree = Tree::<Item, B>::new();
     // SAFETY: The items outlive the tree, and parents are linked into it.
     unsafe {
-        tree.insert_child(None, Side::Left, &items[0]);
-        tree.insert_child(Some(NonNull::from(&items[0])), Side::Left, &items[1]);
-        tree.insert_child(Some(NonNull::from(&items[0])), Side::Left, &items[2]);
+        tree.insert_child(None, Side::Left, NonNull::from(&items[0]));
+        tree.insert_child(
+            Some(NonNull::from(&items[0])),
+            Side::Left,
+            NonNull::from(&items[1]),
+        );
+        tree.insert_child(
+            Some(NonNull::from(&items[0])),
+            Side::Left,
+            NonNull::from(&items[2]),
+        );
     }
 }
 
@@ -319,8 +335,8 @@ fn inserting_twice_panics<B: Rules>() {
     let mut tree = Tree::<Item, B>::new();
     // SAFETY: The item outlives the tree.
     unsafe {
-        tree.insert(&items[0]);
-        tree.insert(&items[0]);
+        tree.insert(NonNull::from(&items[0]));
+        tree.insert(NonNull::from(&items[0]));
     }
 }
 
@@ -329,7 +345,7 @@ fn removed_nodes_are_gone<B: Rules>() {
     let mut tree = Tree::<Item, B>::new();
     for item in &items {
         // SAFETY: The items outlive the tree.
-        unsafe { tree.insert(item) };
+        unsafe { tree.insert(NonNull::from(item)) };
     }
 
     for (index, expected) in [
@@ -358,7 +374,7 @@ fn dropping_the_tree_unlinks_its_nodes<B: Rules>() {
         let mut tree = Tree::<Item, B>::new();
         for item in &items {
             // SAFETY: The items outlive the tree.
-            unsafe { tree.insert(item) };
+            unsafe { tree.insert(NonNull::from(item)) };
         }
     }
     // The items can be linked again, and dropped without a linked node
@@ -366,7 +382,7 @@ fn dropping_the_tree_unlinks_its_nodes<B: Rules>() {
     let mut tree = Tree::<Item, B>::new();
     for item in &items {
         // SAFETY: The items outlive the tree.
-        unsafe { tree.insert(item) };
+        unsafe { tree.insert(NonNull::from(item)) };
     }
     assert_eq!(check(&tree), [1, 2, 3]);
 }
@@ -378,8 +394,8 @@ fn nodes_can_be_in_trees_with_different_tags<B: Rules>() {
     for item in &items {
         // SAFETY: The items outlive the trees.
         unsafe {
-            tree.insert(item);
-            other.insert(item);
+            tree.insert(NonNull::from(item));
+            other.insert(NonNull::from(item));
         }
     }
     assert_eq!(
@@ -431,7 +447,7 @@ fn random_changes_keep_the_tree_valid<B: Rules>() {
             assert!(unsafe { tree.remove(&items[index]) });
         } else {
             // SAFETY: The items outlive the tree.
-            unsafe { tree.insert(&items[index]) };
+            unsafe { tree.insert(NonNull::from(&items[index])) };
         }
         linked[index] = !linked[index];
 

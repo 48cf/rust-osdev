@@ -194,6 +194,13 @@ where
     /// The caller ensures that the node is linked into this tree.
     pub unsafe fn cursor(&self, node: &T) -> Cursor<'_, T, B, Tag> {
         debug_assert!(Self::links(node).linked.get(), "node is not linked");
+        // Use the pointer the tree keeps, which the node was linked with.
+        let parent = Self::links(node).parent.get();
+        let node = if parent.is_null() {
+            self.root
+        } else {
+            Self::child(parent, Self::side_of(node))
+        };
         Cursor {
             node,
             _tree: PhantomData,
@@ -362,9 +369,16 @@ where
     ///
     /// The caller ensures that `parent` is linked into this tree, and that
     /// the node stays alive, in place and not mutably borrowed until it is
-    /// removed from this tree.
-    pub unsafe fn insert_child(&mut self, parent: Option<NonNull<T>>, side: Side, node: &T) {
+    /// removed from this tree. The tree keeps the pointer, and hands it back
+    /// from [`Cursor::as_ptr`].
+    pub unsafe fn insert_child(
+        &mut self,
+        parent: Option<NonNull<T>>,
+        side: Side,
+        node: NonNull<T>,
+    ) {
         let parent = parent.map_or(core::ptr::null(), |parent| parent.as_ptr().cast_const());
+        let node = node.as_ptr().cast_const();
         let links = Self::links(node);
         assert!(!links.linked.get(), "node is already linked");
         if parent.is_null() {
@@ -468,9 +482,11 @@ where
     /// # Safety
     ///
     /// The caller ensures that the node stays alive, in place and not
-    /// mutably borrowed until it is removed from this tree.
-    pub unsafe fn insert(&mut self, node: &T) {
-        let key = node.key();
+    /// mutably borrowed until it is removed from this tree. The tree keeps
+    /// the pointer, and hands it back from [`Cursor::as_ptr`].
+    pub unsafe fn insert(&mut self, node: NonNull<T>) {
+        // SAFETY: The node is alive, ensured by the caller.
+        let key = unsafe { node.as_ref() }.key();
         let mut place = None;
         let mut next = self.root;
         while !next.is_null() {
@@ -576,10 +592,11 @@ where
         Tree::<T, B, Tag>::node(self.node)
     }
 
-    /// Returns a pointer to the node, e.g. to insert a child with
-    /// [`Tree::insert_child`] after the tree is no longer borrowed.
+    /// Returns the pointer the node was linked with, e.g. to insert a child
+    /// with [`Tree::insert_child`] after the tree is no longer borrowed, or
+    /// to free the node after it is removed.
     pub fn as_ptr(self) -> NonNull<T> {
-        NonNull::from(self.get())
+        NonNull::new(self.node.cast_mut()).expect("cursors are at nodes")
     }
 
     pub fn parent(self) -> Option<Self> {

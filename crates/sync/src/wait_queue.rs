@@ -1,3 +1,5 @@
+use core::ptr::NonNull;
+
 use intrusive::{Links, List, Node};
 
 use crate::{Lockable, Locked, Park, RawIrqSpinlock, shim::const_fn};
@@ -124,7 +126,7 @@ impl<'a, P: Park, L: Lockable> Registration<'a, P, L> {
     /// the waiter goes out of scope, i.e. it is not leaked.
     unsafe fn new(queue: &'a WaitQueue<P, L>, waiter: &'a Waiter<P>) -> Self {
         // SAFETY: The waiter outlives the registration, which unlinks it.
-        unsafe { queue.list.lock().0.push_back(waiter) };
+        unsafe { queue.list.lock().0.push_back(NonNull::from(waiter)) };
         Self { queue, waiter }
     }
 }

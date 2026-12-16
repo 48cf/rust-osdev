@@ -1,3 +1,4 @@
+use core::ptr::NonNull;
 use std::vec::Vec;
 
 use crate::{Links, List, Node};
@@ -55,7 +56,7 @@ fn push_back_is_fifo() {
 
     for item in &items {
         // SAFETY: The items outlive the list.
-        unsafe { list.push_back(item) };
+        unsafe { list.push_back(NonNull::from(item)) };
     }
 
     assert_eq!(drain(&mut list), [1, 2, 3]);
@@ -69,7 +70,7 @@ fn push_front_is_lifo() {
 
     for item in &items {
         // SAFETY: The items outlive the list.
-        unsafe { list.push_front(item) };
+        unsafe { list.push_front(NonNull::from(item)) };
     }
 
     assert_eq!(drain(&mut list), [3, 2, 1]);
@@ -83,7 +84,7 @@ fn front_and_back() {
 
     for item in &items {
         // SAFETY: The items outlive the list.
-        unsafe { list.push_back(item) };
+        unsafe { list.push_back(NonNull::from(item)) };
     }
 
     // SAFETY: The items outlive the list.
@@ -106,7 +107,7 @@ fn iter_front_to_back() {
 
     for item in &items {
         // SAFETY: The items outlive the list.
-        unsafe { list.push_back(item) };
+        unsafe { list.push_back(NonNull::from(item)) };
     }
 
     let values: Vec<u32> = list.iter().map(|item| item.value).collect();
@@ -123,7 +124,7 @@ fn unlink_anywhere() {
 
         for item in &items {
             // SAFETY: The items outlive the list.
-            unsafe { list.push_back(item) };
+            unsafe { list.push_back(NonNull::from(item)) };
         }
 
         // SAFETY: The item is only linked into this list.
@@ -142,7 +143,7 @@ fn unlink_twice() {
     // SAFETY: The item outlives the list, and is only linked into it.
     unsafe {
         assert!(!list.unlink(&item));
-        list.push_back(&item);
+        list.push_back(NonNull::from(&item));
         assert!(list.unlink(&item));
         assert!(!list.unlink(&item));
     }
@@ -156,10 +157,10 @@ fn relink_after_unlink() {
 
     // SAFETY: The items outlive the list, and are only linked into it.
     unsafe {
-        list.push_back(&items[0]);
-        list.push_back(&items[1]);
+        list.push_back(NonNull::from(&items[0]));
+        list.push_back(NonNull::from(&items[1]));
         list.unlink(&items[0]);
-        list.push_back(&items[0]);
+        list.push_back(NonNull::from(&items[0]));
     }
 
     assert_eq!(drain(&mut list), [2, 1]);
@@ -173,8 +174,8 @@ fn push_linked_node() {
 
     // SAFETY: The item outlives the list.
     unsafe {
-        list.push_back(&item);
-        list.push_back(&item);
+        list.push_back(NonNull::from(&item));
+        list.push_back(NonNull::from(&item));
     }
 }
 
@@ -187,8 +188,8 @@ fn two_lists_with_tags() {
     for item in &items {
         // SAFETY: The items outlive both lists.
         unsafe {
-            list.push_back(item);
-            other.push_front(item);
+            list.push_back(NonNull::from(item));
+            other.push_front(NonNull::from(item));
         }
     }
 
@@ -206,12 +207,12 @@ fn drop_unlinks_nodes() {
     {
         let mut list = List::<Item>::new();
         // SAFETY: The item outlives the list.
-        unsafe { list.push_back(&item) };
+        unsafe { list.push_back(NonNull::from(&item)) };
     }
 
     let mut list = List::<Item>::new();
     // SAFETY: The item outlives the list, and was unlinked by the drop.
-    unsafe { list.push_back(&item) };
+    unsafe { list.push_back(NonNull::from(&item)) };
     assert_eq!(drain(&mut list), [1]);
 }
 
@@ -222,7 +223,7 @@ fn drop_linked_node() {
     let mut list = List::<Item>::new();
     let item = Item::new(1);
     // SAFETY: Not upheld on purpose, the item is dropped first.
-    unsafe { list.push_back(&item) };
+    unsafe { list.push_back(NonNull::from(&item)) };
     drop(item);
     // The list is leaked, as it now points to a dropped item.
     core::mem::forget(list);
