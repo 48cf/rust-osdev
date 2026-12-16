@@ -158,6 +158,10 @@ name = "mm"
 version = "0.1.0"
 dependencies = [
  "base",
+ "cpu",
+ "intrusive",
+ "klog",
+ "sync",
 ]
 
 [[package]]

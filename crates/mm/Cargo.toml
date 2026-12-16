@@ -5,6 +5,10 @@ edition = "2024"
 
 [dependencies]
 base.workspace = true
+cpu.workspace = true
+intrusive.workspace = true
+klog.workspace = true
+sync.workspace = true
 
 [lints]
 workspace = true
