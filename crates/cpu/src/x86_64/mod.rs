@@ -27,9 +27,7 @@ impl MmuEntry for PageTableEntry {
 impl Mmu for Arch {
     type Entry = PageTableEntry;
 
-    fn get_page_size() -> usize {
-        todo!()
-    }
+    const PAGE_SHIFT: u32 = 12;
 }
 
 impl Arch {

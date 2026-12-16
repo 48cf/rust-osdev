@@ -107,9 +107,13 @@ pub trait MmuEntry: Sized + Copy {
 pub trait Mmu {
     type Entry: MmuEntry;
 
-    /// Returns the current page size.
-    fn get_page_size() -> usize;
+    /// The log2 of the size of a page.
+    const PAGE_SHIFT: u32;
+    /// The size of a page.
+    const PAGE_SIZE: u64 = 1 << Self::PAGE_SHIFT;
 }
+
+base::static_assert!(Arch::PAGE_SIZE == 1 << Arch::PAGE_SHIFT);
 
 pub trait Cpu {
     /// Saved state of the delivery of external interrupts.

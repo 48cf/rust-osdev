@@ -32,9 +32,9 @@ impl MmuEntry for PageTableEntry {
 impl Mmu for Arch {
     type Entry = PageTableEntry;
 
-    fn get_page_size() -> usize {
-        4096
-    }
+    // The value that tests compute with, deliberately the same as on
+    // x86_64, and not the page size of the host itself.
+    const PAGE_SHIFT: u32 = 12;
 }
 
 impl Cpu for Arch {
