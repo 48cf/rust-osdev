@@ -1,7 +1,7 @@
 use core::{cell::Cell, ptr::NonNull};
 use std::{vec, vec::Vec};
 
-use crate::tree::{Keyed, RbTree, Side, Tree, TreeLinks, TreeNode, rb::RedBlack};
+use crate::tree::{Balance, Keyed, Side, Tree, TreeLinks, TreeNode, avl::Avl, rb::RedBlack};
 
 struct Item {
     value: u32,
@@ -78,64 +78,96 @@ fn items(values: &[u32]) -> Vec<Item> {
         .collect()
 }
 
-/// Returns the values of the tree's nodes, in order.
-fn values<Tag>(tree: &Tree<Item, RedBlack, Tag>) -> Vec<u32>
-where
-    Item: TreeNode<Tag>,
-{
-    tree.iter().map(|item| item.value).collect()
+/// The rules of a kind of tree, which [`check`] checks.
+trait Rules: Balance {
+    /// Checks the rules for the tree with this root.
+    fn check_rules(root: *const Item);
 }
 
-/// Checks that the tree is a red-black tree with correct links and
-/// summaries, and returns its values in order.
-fn check(tree: &RbTree<Item>) -> Vec<u32> {
-    type Ops = RbTree<Item>;
+impl Rules for RedBlack {
+    fn check_rules(root: *const Item) {
+        type Ops = Tree<Item, RedBlack>;
 
-    /// Checks the subtree at `node`, and returns its black height.
-    fn check_node(node: *const Item, parent: *const Item) -> usize {
-        if node.is_null() {
-            return 1;
+        fn is_red(node: *const Item) -> bool {
+            !node.is_null() && Ops::balance(node) == 0
         }
-        let links = Ops::links(node);
+
+        /// Checks the subtree at `node`, and returns its black height.
+        fn black_height(node: *const Item) -> usize {
+            if node.is_null() {
+                return 1;
+            }
+            let (left, right) = (Ops::left(node), Ops::right(node));
+            if is_red(node) {
+                assert!(
+                    !is_red(left) && !is_red(right),
+                    "a red node has a red child"
+                );
+            }
+            let height = black_height(left);
+            assert_eq!(black_height(right), height, "unequal black heights");
+            height + usize::from(!is_red(node))
+        }
+
+        assert!(!is_red(root), "the root is red");
+        black_height(root);
+    }
+}
+
+impl Rules for Avl {
+    fn check_rules(root: *const Item) {
+        type Ops = Tree<Item, Avl>;
+
+        /// Checks the subtree at `node`, and returns its height.
+        fn height(node: *const Item) -> i32 {
+            if node.is_null() {
+                return 0;
+            }
+            let (left, right) = (height(Ops::left(node)), height(Ops::right(node)));
+            assert!((right - left).abs() <= 1, "unbalanced subtrees");
+            assert_eq!(
+                i32::from(Ops::balance(node)),
+                right - left,
+                "wrong balance factor"
+            );
+            1 + left.max(right)
+        }
+
+        height(root);
+    }
+}
+
+/// Checks that the tree follows its rules and has correct links and
+/// summaries, and returns its values in order.
+fn check<B: Rules>(tree: &Tree<Item, B>) -> Vec<u32> {
+    /// Checks the links and summaries in the subtree at `node`.
+    fn check_node<B>(node: *const Item, parent: *const Item) {
+        type Ops<B> = Tree<Item, B>;
+        if node.is_null() {
+            return;
+        }
+        let links = Ops::<B>::links(node);
         assert!(links.linked.get(), "a node in the tree is not linked");
         assert_eq!(links.parent.get(), parent, "wrong parent");
 
-        let (left, right) = (Ops::left(node), Ops::right(node));
-        let red = Ops::balance(node) == 0;
-        if red {
-            assert!(
-                !is_red(left) && !is_red(right),
-                "a red node has a red child"
-            );
-        }
-        let black_height = check_node(left, node);
-        assert_eq!(
-            check_node(right, node),
-            black_height,
-            "unequal black heights"
-        );
+        let (left, right) = (Ops::<B>::left(node), Ops::<B>::right(node));
+        check_node::<B>(left, node);
+        check_node::<B>(right, node);
 
-        let item = Ops::node(node);
-        let child = |child: *const Item| (!child.is_null()).then(|| Ops::node(child));
+        let item = Ops::<B>::node(node);
         let (sum, count) = (item.sum.get(), item.count.get());
-        <Item as TreeNode>::update(item, child(left), child(right));
+        Ops::<B>::update(node);
         assert_eq!(
             (item.sum.get(), item.count.get()),
             (sum, count),
             "stale summary"
         );
-
-        black_height + usize::from(!red)
     }
 
-    fn is_red(node: *const Item) -> bool {
-        !node.is_null() && Ops::balance(node) == 0
-    }
+    check_node::<B>(tree.root, core::ptr::null());
+    B::check_rules(tree.root);
 
-    assert!(!is_red(tree.root), "the root is red");
-    check_node(tree.root, core::ptr::null());
-
-    let values = values(tree);
+    let values: Vec<u32> = tree.iter().map(|item| item.value).collect();
     assert!(values.is_sorted(), "the nodes are out of order");
     if let Some(root) = tree.root() {
         assert_eq!(root.get().count.get(), values.len());
@@ -145,9 +177,8 @@ fn check(tree: &RbTree<Item>) -> Vec<u32> {
     values
 }
 
-#[test]
-fn an_empty_tree_has_no_nodes() {
-    let tree = RbTree::<Item>::new();
+fn an_empty_tree_has_no_nodes<B: Rules>() {
+    let tree = Tree::<Item, B>::new();
     assert!(tree.is_empty());
     assert!(tree.root().is_none());
     assert!(tree.first().is_none());
@@ -156,10 +187,9 @@ fn an_empty_tree_has_no_nodes() {
     assert_eq!(check(&tree), []);
 }
 
-#[test]
-fn nodes_are_kept_in_order() {
+fn nodes_are_kept_in_order<B: Rules>() {
     let items = items(&[5, 3, 8, 1, 4, 7, 9, 2, 6]);
-    let mut tree = RbTree::<Item>::new();
+    let mut tree = Tree::<Item, B>::new();
     for item in &items {
         // SAFETY: The items outlive the tree.
         unsafe { tree.insert(item) };
@@ -170,20 +200,19 @@ fn nodes_are_kept_in_order() {
     assert_eq!(tree.last().unwrap().get().value, 9);
 }
 
-#[test]
-fn sorted_inserts_stay_balanced() {
+fn sorted_inserts_stay_balanced<B: Rules>() {
     let count = if cfg!(miri) { 100 } else { 1000 };
     let values: Vec<u32> = (0..count).collect();
     let items = items(&values);
-    let mut tree = RbTree::<Item>::new();
+    let mut tree = Tree::<Item, B>::new();
     for item in &items {
         // SAFETY: The items outlive the tree.
         unsafe { tree.insert(item) };
     }
     assert_eq!(check(&tree), values);
 
-    // A red-black tree is at most twice as deep as a perfect one.
-    fn depth(cursor: Option<crate::Cursor<'_, Item, RedBlack>>) -> usize {
+    // Both kinds of tree are at most twice as deep as a perfect one.
+    fn depth<B>(cursor: Option<crate::Cursor<'_, Item, B>>) -> usize {
         cursor.map_or(0, |cursor| {
             1 + depth(cursor.left()).max(depth(cursor.right()))
         })
@@ -192,10 +221,9 @@ fn sorted_inserts_stay_balanced() {
     assert!(depth(tree.root()) <= 2 * perfect);
 }
 
-#[test]
-fn equal_keys_keep_their_insertion_order() {
+fn equal_keys_keep_their_insertion_order<B: Rules>() {
     let items = items(&[2, 1, 2, 2, 1]);
-    let mut tree = RbTree::<Item>::new();
+    let mut tree = Tree::<Item, B>::new();
     for item in &items {
         // SAFETY: The items outlive the tree.
         unsafe { tree.insert(item) };
@@ -205,34 +233,32 @@ fn equal_keys_keep_their_insertion_order() {
     assert_eq!(tree.find(&2).unwrap().get().id, 0);
 }
 
-#[test]
-fn bounds_find_the_first_fitting_node() {
+fn bounds_find_the_first_fitting_node<B: Rules>() {
     let items = items(&[10, 20, 20, 30]);
-    let mut tree = RbTree::<Item>::new();
+    let mut tree = Tree::<Item, B>::new();
     for item in &items {
         // SAFETY: The items outlive the tree.
         unsafe { tree.insert(item) };
     }
 
-    let id =
-        |cursor: Option<crate::Cursor<'_, Item, RedBlack>>| cursor.map(|cursor| cursor.get().id);
-    assert_eq!(id(tree.find(&20)), Some(1));
-    assert_eq!(id(tree.find(&25)), None);
-    assert_eq!(id(tree.lower_bound(&20)), Some(1));
-    assert_eq!(id(tree.upper_bound(&20)), Some(3));
-    assert_eq!(id(tree.lower_bound(&5)), Some(0));
-    assert_eq!(id(tree.upper_bound(&30)), None);
-    // The node containing a key in a list of starts, e.g. of ranges.
+    assert_eq!(tree.find(&20).map(|cursor| cursor.get().id), Some(1));
+    assert_eq!(tree.find(&25).map(|cursor| cursor.get().id), None);
+    assert_eq!(tree.lower_bound(&20).map(|cursor| cursor.get().id), Some(1));
+    assert_eq!(tree.upper_bound(&20).map(|cursor| cursor.get().id), Some(3));
+    assert_eq!(tree.lower_bound(&5).map(|cursor| cursor.get().id), Some(0));
+    assert_eq!(tree.upper_bound(&30).map(|cursor| cursor.get().id), None);
+    // The last node with a key of at most 25.
     assert_eq!(
-        id(tree.upper_bound(&25).and_then(|cursor| cursor.prev())),
+        tree.upper_bound(&25)
+            .and_then(|cursor| cursor.prev())
+            .map(|cursor| cursor.get().id),
         Some(2)
     );
 }
 
-#[test]
-fn cursors_walk_in_order() {
+fn cursors_walk_in_order<B: Rules>() {
     let items = items(&[4, 2, 6, 1, 3, 5, 7]);
-    let mut tree = RbTree::<Item>::new();
+    let mut tree = Tree::<Item, B>::new();
     for item in &items {
         // SAFETY: The items outlive the tree.
         unsafe { tree.insert(item) };
@@ -260,10 +286,9 @@ fn cursors_walk_in_order() {
     assert_eq!(cursor.prev().unwrap().get().value, 3);
 }
 
-#[test]
-fn nodes_can_be_placed_by_hand() {
+fn nodes_can_be_placed_by_hand<B: Rules>() {
     let items = items(&[0, 0, 0, 0]);
-    let mut tree = RbTree::<Item>::new();
+    let mut tree = Tree::<Item, B>::new();
     // SAFETY: The items outlive the tree, and parents are linked into it.
     unsafe {
         tree.insert_child(None, Side::Left, &items[0]);
@@ -278,11 +303,9 @@ fn nodes_can_be_placed_by_hand() {
     check(&tree);
 }
 
-#[test]
-#[should_panic = "already has a child"]
-fn taken_places_panic() {
+fn taken_places_panic<B: Rules>() {
     let items = items(&[0, 0, 0]);
-    let mut tree = RbTree::<Item>::new();
+    let mut tree = Tree::<Item, B>::new();
     // SAFETY: The items outlive the tree, and parents are linked into it.
     unsafe {
         tree.insert_child(None, Side::Left, &items[0]);
@@ -291,11 +314,9 @@ fn taken_places_panic() {
     }
 }
 
-#[test]
-#[should_panic = "already linked"]
-fn inserting_twice_panics() {
+fn inserting_twice_panics<B: Rules>() {
     let items = items(&[1]);
-    let mut tree = RbTree::<Item>::new();
+    let mut tree = Tree::<Item, B>::new();
     // SAFETY: The item outlives the tree.
     unsafe {
         tree.insert(&items[0]);
@@ -303,10 +324,9 @@ fn inserting_twice_panics() {
     }
 }
 
-#[test]
-fn removed_nodes_are_gone() {
+fn removed_nodes_are_gone<B: Rules>() {
     let items = items(&[5, 3, 8, 1, 4, 7, 9, 2, 6]);
-    let mut tree = RbTree::<Item>::new();
+    let mut tree = Tree::<Item, B>::new();
     for item in &items {
         // SAFETY: The items outlive the tree.
         unsafe { tree.insert(item) };
@@ -332,11 +352,10 @@ fn removed_nodes_are_gone() {
     assert!(tree.is_empty());
 }
 
-#[test]
-fn dropping_the_tree_unlinks_its_nodes() {
+fn dropping_the_tree_unlinks_its_nodes<B: Rules>() {
     let items = items(&[3, 1, 2]);
     {
-        let mut tree = RbTree::<Item>::new();
+        let mut tree = Tree::<Item, B>::new();
         for item in &items {
             // SAFETY: The items outlive the tree.
             unsafe { tree.insert(item) };
@@ -344,7 +363,7 @@ fn dropping_the_tree_unlinks_its_nodes() {
     }
     // The items can be linked again, and dropped without a linked node
     // assertion failing.
-    let mut tree = RbTree::<Item>::new();
+    let mut tree = Tree::<Item, B>::new();
     for item in &items {
         // SAFETY: The items outlive the tree.
         unsafe { tree.insert(item) };
@@ -352,11 +371,10 @@ fn dropping_the_tree_unlinks_its_nodes() {
     assert_eq!(check(&tree), [1, 2, 3]);
 }
 
-#[test]
-fn nodes_can_be_in_trees_with_different_tags() {
+fn nodes_can_be_in_trees_with_different_tags<B: Rules>() {
     let items = items(&[2, 3, 1]);
-    let mut tree = RbTree::<Item>::new();
-    let mut other = RbTree::<Item, Other>::new();
+    let mut tree = Tree::<Item, B>::new();
+    let mut other = Tree::<Item, B, Other>::new();
     for item in &items {
         // SAFETY: The items outlive the trees.
         unsafe {
@@ -364,13 +382,25 @@ fn nodes_can_be_in_trees_with_different_tags() {
             other.insert(item);
         }
     }
-    assert_eq!(values(&tree), [1, 2, 3]);
-    assert_eq!(values(&other), [3, 2, 1]);
+    assert_eq!(
+        tree.iter().map(|item| item.value).collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    assert_eq!(
+        other.iter().map(|item| item.value).collect::<Vec<_>>(),
+        [3, 2, 1]
+    );
 
     // SAFETY: The item is not linked into another tree with this tag.
     unsafe { tree.remove(&items[0]) };
-    assert_eq!(values(&tree), [1, 3]);
-    assert_eq!(values(&other), [3, 2, 1]);
+    assert_eq!(
+        tree.iter().map(|item| item.value).collect::<Vec<_>>(),
+        [1, 3]
+    );
+    assert_eq!(
+        other.iter().map(|item| item.value).collect::<Vec<_>>(),
+        [3, 2, 1]
+    );
 }
 
 /// A small xorshift generator, so that the test is reproducible.
@@ -385,15 +415,14 @@ impl Random {
     }
 }
 
-#[test]
-fn random_changes_keep_the_tree_valid() {
+fn random_changes_keep_the_tree_valid<B: Rules>() {
     let steps = if cfg!(miri) { 100 } else { 20_000 };
     let mut random = Random(0x2545_f491_4f6c_dd1d);
     // Few distinct values, so that equal keys are common.
     let values: Vec<u32> = (0..200).map(|_| random.next(50) as u32).collect();
     let items = items(&values);
     let mut linked = vec![false; items.len()];
-    let mut tree = RbTree::<Item>::new();
+    let mut tree = Tree::<Item, B>::new();
 
     for _ in 0..steps {
         let index = random.next(items.len() as u64) as usize;
@@ -406,11 +435,66 @@ fn random_changes_keep_the_tree_valid() {
         }
         linked[index] = !linked[index];
 
-        let mut expected: Vec<u32> = (0..items.len())
-            .filter(|&index| linked[index])
-            .map(|index| values[index])
-            .collect();
-        expected.sort_unstable();
-        assert_eq!(check(&tree), expected);
+        // Under Miri, which is slow, only check the end, as it is there to
+        // catch undefined behavior in the changes rather than in the check.
+        if !cfg!(miri) {
+            assert_eq!(check(&tree), expected(&values, &linked));
+        }
     }
+    assert_eq!(check(&tree), expected(&values, &linked));
+}
+
+/// Returns the values of the linked items, in order.
+fn expected(values: &[u32], linked: &[bool]) -> Vec<u32> {
+    let mut expected: Vec<u32> = values
+        .iter()
+        .zip(linked)
+        .filter(|&(_, &linked)| linked)
+        .map(|(&value, _)| value)
+        .collect();
+    expected.sort_unstable();
+    expected
+}
+
+/// Runs every test for both kinds of tree, in a module for each.
+macro_rules! tests {
+    ($($(#[$attribute:meta])* $name:ident,)*) => {
+        mod red_black {
+            $(
+                #[test]
+                $(#[$attribute])*
+                fn $name() {
+                    super::$name::<super::RedBlack>();
+                }
+            )*
+        }
+
+        mod avl {
+            $(
+                #[test]
+                $(#[$attribute])*
+                fn $name() {
+                    super::$name::<super::Avl>();
+                }
+            )*
+        }
+    };
+}
+
+tests! {
+    an_empty_tree_has_no_nodes,
+    nodes_are_kept_in_order,
+    sorted_inserts_stay_balanced,
+    equal_keys_keep_their_insertion_order,
+    bounds_find_the_first_fitting_node,
+    cursors_walk_in_order,
+    nodes_can_be_placed_by_hand,
+    #[should_panic = "already has a child"]
+    taken_places_panic,
+    #[should_panic = "already linked"]
+    inserting_twice_panics,
+    removed_nodes_are_gone,
+    dropping_the_tree_unlinks_its_nodes,
+    nodes_can_be_in_trees_with_different_tags,
+    random_changes_keep_the_tree_valid,
 }

@@ -1,9 +1,11 @@
+mod avl;
 mod rb;
 #[cfg(test)]
 mod tests;
 
 use core::{cell::Cell, marker::PhantomData, ptr::NonNull};
 
+use avl::Avl;
 use rb::RedBlack;
 
 mod private {
@@ -122,7 +124,8 @@ impl Side {
     }
 }
 
-/// How a [`Tree`] stays balanced, e.g. as a red-black tree in [`RbTree`].
+/// How a [`Tree`] stays balanced, as a red-black tree in [`RbTree`], or as an
+/// AVL tree in [`AvlTree`].
 pub trait Balance: private::Sealed {}
 
 /// An intrusive balanced binary search tree.
@@ -143,6 +146,12 @@ where
     root: *const T,
     _marker: PhantomData<(fn() -> Tag, B)>,
 }
+
+/// An intrusive AVL tree, see [`Tree`].
+///
+/// It is shallower than an [`RbTree`], so finding nodes is a bit faster, but
+/// removing them may need more rotations.
+pub type AvlTree<T, Tag = ()> = Tree<T, Avl, Tag>;
 
 /// An intrusive red-black tree, see [`Tree`].
 pub type RbTree<T, Tag = ()> = Tree<T, RedBlack, Tag>;

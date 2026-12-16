@@ -10,4 +10,4 @@ pub mod list;
 pub mod tree;
 
 pub use list::{Iter, Links, List, Node};
-pub use tree::{Cursor, Keyed, RbTree, Side, Tree, TreeLinks, TreeNode};
+pub use tree::{AvlTree, Cursor, Keyed, RbTree, Side, Tree, TreeLinks, TreeNode};
