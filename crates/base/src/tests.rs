@@ -2,7 +2,7 @@ use core::mem::size_of;
 use std::format;
 
 use crate::{
-    Errno, PhysicalAddress, Result,
+    Errno, PhysicalAddress, Result, VirtualAddress,
     units::{Bytes, Hertz},
 };
 
@@ -135,4 +135,33 @@ fn physical_addresses_are_shown_in_hex() {
     let address = PhysicalAddress::new(0xfee0_0000);
     assert_eq!(format!("{address}"), "0xfee00000");
     assert_eq!(format!("{address:?}"), "PhysicalAddress(0xfee00000)");
+}
+
+#[test]
+fn virtual_addresses_are_aligned_and_offset() {
+    let address = VirtualAddress::new(0xffff_8000_0000_1234);
+    assert!(!address.is_aligned(0x1000));
+    assert_eq!(
+        address.align_down(0x1000),
+        VirtualAddress::new(0xffff_8000_0000_1000)
+    );
+    assert_eq!(
+        address.align_up(0x1000),
+        VirtualAddress::new(0xffff_8000_0000_2000)
+    );
+    assert_eq!(address + 0x10, VirtualAddress::new(0xffff_8000_0000_1244));
+    assert_eq!(address - VirtualAddress::new(0xffff_8000_0000_0000), 0x1234);
+}
+
+#[test]
+#[should_panic = "overflowed"]
+fn virtual_addresses_overflow() {
+    let _ = VirtualAddress::new(usize::MAX) + 1;
+}
+
+#[test]
+fn virtual_addresses_are_shown_in_hex() {
+    let address = VirtualAddress::new(0xffff_8000_0000_0000);
+    assert_eq!(format!("{address}"), "0xffff800000000000");
+    assert_eq!(format!("{address:?}"), "VirtualAddress(0xffff800000000000)");
 }

@@ -11,5 +11,5 @@ mod tests;
 pub mod address;
 pub mod errno;
 pub mod units;
-pub use address::PhysicalAddress;
+pub use address::{PhysicalAddress, VirtualAddress};
 pub use errno::{Errno, Result};
