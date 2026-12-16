@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 base.workspace = true
+bitflags.workspace = true
 
 [target.'cfg(loom)'.dependencies]
 loom = "0.7.3"

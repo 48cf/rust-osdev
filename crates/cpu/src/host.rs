@@ -5,7 +5,9 @@ use loom::thread_local;
 #[cfg(not(loom))]
 use std::thread_local;
 
-use crate::{Cpu, LocalValue, Mmu, MmuEntry};
+use base::{PhysicalAddress, VirtualAddress};
+
+use crate::{Caching, Cpu, LocalValue, Mmu, PageFlags, PageTableEntry};
 
 // The loom version of the macro does not accept a `const` initializer.
 thread_local! {
@@ -20,21 +22,90 @@ thread_local! {
 
 pub struct Arch;
 
-#[derive(Clone, Copy)]
-pub struct PageTableEntry(u64);
+/// The bits of the physical address, above the flags.
+const ADDRESS: u64 = !0xfff;
 
-impl MmuEntry for PageTableEntry {
-    fn is_present(self) -> bool {
-        self.0 & 1 != 0
-    }
-}
+const VALID: u32 = 0;
+const LEAF: u32 = 1;
+const READABLE: u32 = 2;
+const WRITABLE: u32 = 3;
+const EXECUTABLE: u32 = 4;
+const USER: u32 = 5;
+const GLOBAL: u32 = 6;
+const WRITE_COMBINING: u32 = 7;
+const UNCACHED: u32 = 8;
 
+/// A simple page table format, so that tests of code that is generic over
+/// page tables have one to run on.
+///
+/// Every entry has a valid bit, and leaves a leaf bit, so that they can be
+/// at any level. The address is in the bits above the flags.
 impl Mmu for Arch {
-    type Entry = PageTableEntry;
-
-    // The value that tests compute with, deliberately the same as on
-    // x86_64, and not the page size of the host itself.
     const PAGE_SHIFT: u32 = 12;
+    const LEVEL_SHIFT: u32 = 9;
+
+    fn num_levels() -> u32 {
+        4
+    }
+
+    fn leaf_allowed(level: u32) -> bool {
+        level <= 2
+    }
+
+    /// Addresses are valid if their bits above those that the page tables
+    /// translate are copies of the highest translated bit.
+    fn is_valid(address: VirtualAddress, levels: u32) -> bool {
+        let unused = u64::BITS - (Self::PAGE_SHIFT + levels * Self::LEVEL_SHIFT);
+        let address = address.get() as i64;
+        (address << unused) >> unused == address
+    }
+
+    fn decode(entry: u64, _level: u32) -> PageTableEntry {
+        if !entry.bit(VALID) {
+            return PageTableEntry::Empty;
+        }
+        let address = PhysicalAddress::new(entry & ADDRESS);
+        if !entry.bit(LEAF) {
+            return PageTableEntry::Table(address);
+        }
+        let mut flags = PageFlags::empty();
+        flags.set(PageFlags::READABLE, entry.bit(READABLE));
+        flags.set(PageFlags::WRITABLE, entry.bit(WRITABLE));
+        flags.set(PageFlags::EXECUTABLE, entry.bit(EXECUTABLE));
+        flags.set(PageFlags::USER, entry.bit(USER));
+        flags.set(PageFlags::GLOBAL, entry.bit(GLOBAL));
+        let caching = if entry.bit(UNCACHED) {
+            Caching::Uncached
+        } else if entry.bit(WRITE_COMBINING) {
+            Caching::WriteCombining
+        } else {
+            Caching::Default
+        };
+        PageTableEntry::Leaf(address, flags, caching)
+    }
+
+    fn encode_table(table: PhysicalAddress) -> u64 {
+        table.get().set_bit(VALID, true)
+    }
+
+    fn encode_leaf(
+        _level: u32,
+        address: PhysicalAddress,
+        flags: PageFlags,
+        caching: Caching,
+    ) -> u64 {
+        address
+            .get()
+            .set_bit(VALID, true)
+            .set_bit(LEAF, true)
+            .set_bit(READABLE, flags.contains(PageFlags::READABLE))
+            .set_bit(WRITABLE, flags.contains(PageFlags::WRITABLE))
+            .set_bit(EXECUTABLE, flags.contains(PageFlags::EXECUTABLE))
+            .set_bit(USER, flags.contains(PageFlags::USER))
+            .set_bit(GLOBAL, flags.contains(PageFlags::GLOBAL))
+            .set_bit(WRITE_COMBINING, caching == Caching::WriteCombining)
+            .set_bit(UNCACHED, caching == Caching::Uncached)
+    }
 }
 
 impl Cpu for Arch {

@@ -1,7 +1,10 @@
 #![no_std]
+#![feature(get_set_bit)]
 
 #[cfg(not(target_os = "none"))]
 extern crate std;
+
+use base::{PhysicalAddress, VirtualAddress};
 
 cfg_select! {
     all(target_os = "none", target_arch = "aarch64") => {
@@ -24,6 +27,10 @@ cfg_select! {
         compile_error!("Unsupported architecture");
     }
 }
+
+mod paging;
+
+pub use paging::{Caching, PageFlags, PageTableEntry};
 
 base::assert_impl!(Arch: Mmu, Cpu);
 
@@ -99,18 +106,42 @@ impl<T> LocalValue for *mut T {
     }
 }
 
-pub trait MmuEntry: Sized + Copy {
-    /// Returns whether the entry is marked as present.
-    fn is_present(self) -> bool;
-}
-
+/// A memory management unit with radix page tables: tables of 8-byte
+/// entries, each table is the size of a page with a number of levels
+/// chosen at runtime.
+///
+/// Levels are numbered from the lowest, so that level 0 maps pages, and
+/// a leaf at level `n` maps a block of `PAGE_SIZE << (n * LEVEL_SHIFT)`
+/// bytes.
 pub trait Mmu {
-    type Entry: MmuEntry;
-
     /// The log2 of the size of a page.
     const PAGE_SHIFT: u32;
     /// The size of a page.
     const PAGE_SIZE: u64 = 1 << Self::PAGE_SHIFT;
+    /// The log2 of the number of entries in a page table.
+    const LEVEL_SHIFT: u32;
+
+    /// Returns the number of levels of the page tables.
+    fn num_levels() -> u32;
+
+    /// Returns whether an entry at `level` can map a page.
+    fn leaf_allowed(level: u32) -> bool;
+
+    /// Returns whether `address` lies in the address space of a page table
+    /// with `levels` levels. Addresses outside of it cannot be mapped, e.g.
+    /// non-canonical ones on x86-64.
+    fn is_valid(address: VirtualAddress, levels: u32) -> bool;
+
+    /// Decodes a raw page table entry at `level`.
+    fn decode(entry: u64, level: u32) -> PageTableEntry;
+
+    /// Encodes an entry that points to the page table at `table`.
+    fn encode_table(table: PhysicalAddress) -> u64;
+
+    /// Encodes an entry that points to a page at `level` that maps `address`,
+    /// which must be aligned to the size of the leaf.
+    fn encode_leaf(level: u32, address: PhysicalAddress, flags: PageFlags, caching: Caching)
+    -> u64;
 }
 
 base::static_assert!(Arch::PAGE_SIZE == 1 << Arch::PAGE_SHIFT);

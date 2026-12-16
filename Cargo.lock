@@ -45,6 +45,7 @@ name = "cpu"
 version = "0.1.0"
 dependencies = [
  "base",
+ "bitflags",
  "loom",
 ]
 
