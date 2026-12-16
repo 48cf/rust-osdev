@@ -3,12 +3,11 @@
 #[cfg(test)]
 extern crate std;
 
+mod buddy;
 mod direct_map;
+mod pages;
 #[cfg(test)]
 mod tests;
-
-pub mod buddy;
-mod pages;
 
 pub use direct_map::{direct_map, physical_address, set_direct_map};
 pub use pages::{

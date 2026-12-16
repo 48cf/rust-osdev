@@ -106,11 +106,6 @@ impl<'a> BuddyTree<'a> {
         }
     }
 
-    /// Returns the order of the roots.
-    pub fn order(&self) -> u32 {
-        self.order
-    }
-
     /// Returns the number of pages the trees cover, free or not.
     pub fn pages(&self) -> usize {
         self.roots() << self.order
