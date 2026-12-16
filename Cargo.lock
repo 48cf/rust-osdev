@@ -83,6 +83,7 @@ dependencies = [
  "init",
  "klog",
  "limine",
+ "mm",
  "module",
  "ns16550",
  "percpu",

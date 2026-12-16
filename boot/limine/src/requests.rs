@@ -4,7 +4,7 @@
 //! writes the responses into them before jumping to the kernel. The linker
 //! script keeps the sections and orders them.
 
-use limine::{BaseRevision, RequestsEndMarker, RequestsStartMarker};
+use limine::{BaseRevision, RequestsEndMarker, RequestsStartMarker, request::HhdmRequest};
 
 #[used]
 #[unsafe(link_section = ".limine_requests_start")]
@@ -17,6 +17,11 @@ static START_MARKER: RequestsStartMarker = RequestsStartMarker::new();
 #[used]
 #[unsafe(link_section = ".limine_requests")]
 pub static BASE_REVISION: BaseRevision = BaseRevision::with_revision(6);
+
+/// Where the bootloader maps physical memory, which may vary between boots.
+#[used]
+#[unsafe(link_section = ".limine_requests")]
+pub static HHDM: HhdmRequest = HhdmRequest::new();
 
 #[used]
 #[unsafe(link_section = ".limine_requests_end")]

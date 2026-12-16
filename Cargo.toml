@@ -13,6 +13,7 @@ cpu = { path = "crates/cpu" }
 init = { path = "crates/init" }
 intrusive = { path = "crates/intrusive" }
 klog = { path = "crates/klog" }
+mm = { path = "crates/mm" }
 module = { path = "crates/module" }
 ns16550 = { path = "drivers/ns16550" }
 percpu = { path = "crates/percpu" }

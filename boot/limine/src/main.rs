@@ -5,9 +5,7 @@
 mod debugcon;
 mod requests;
 
-// Built-in modules and the init tasks of `arch`, which are only linked if
-// referred to.
-use arch as _;
+// Built-in modules, which are only linked if referred to.
 use ns16550 as _;
 
 use core::{
@@ -17,7 +15,7 @@ use core::{
 
 use cpu::{Arch, Cpu};
 
-use crate::requests::BASE_REVISION;
+use crate::requests::{BASE_REVISION, HHDM};
 
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
@@ -30,6 +28,13 @@ extern "C" fn _start() -> ! {
     debugcon::register();
 
     assert!(BASE_REVISION.is_supported());
+
+    let hhdm = HHDM
+        .response()
+        .expect("the bootloader did not report the HHDM");
+    // SAFETY: Limine maps all RAM at the HHDM, see the base revision, and
+    // nothing used the direct map yet.
+    unsafe { mm::set_direct_map(hhdm.offset as usize) };
 
     init::run(None);
     module::init_builtin();
