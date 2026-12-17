@@ -1,4 +1,7 @@
+mod ipi;
 mod timer;
+
+use core::sync::atomic::{AtomicU32, Ordering};
 
 use base::PhysicalAddress;
 use cpu::x86_64::{
@@ -37,6 +40,11 @@ const EOI: u32 = 0xb0;
 /// The spurious interrupt vector, which also enables the local APIC.
 const SVR: u32 = 0xf0;
 const LVT_CMCI: u32 = 0x2f0;
+/// The interrupt command register, which sends interrupts to other local
+/// APICs. A single 64-bit MSR in x2APIC mode.
+const ICR: u32 = 0x300;
+/// The destination of the interrupt command register in xAPIC mode.
+const ICR_DESTINATION: u32 = 0x310;
 const LVT_TIMER: u32 = 0x320;
 const LVT_THERMAL: u32 = 0x330;
 const LVT_PERFORMANCE: u32 = 0x340;
@@ -46,6 +54,18 @@ const LVT_ERROR: u32 = 0x370;
 
 const SVR_ENABLE: u32 = 1 << 8;
 const LVT_MASKED: u32 = 1 << 16;
+
+/// Delivers an NMI instead of the vector.
+const ICR_NMI: u32 = 0b100 << 8;
+/// Set while the interrupt is not delivered yet, in xAPIC mode.
+const ICR_PENDING: u32 = 1 << 12;
+/// Required for all interrupts but INIT deasserts.
+const ICR_ASSERT: u32 = 1 << 14;
+/// Sends the interrupt to the sending local APIC, ignoring the destination.
+const ICR_SELF: u32 = 0b01 << 18;
+/// Sends the interrupt to all local APICs but the sending one, ignoring the
+/// destination.
+const ICR_ALL_EXCLUDING_SELF: u32 = 0b11 << 18;
 
 /// The vector of spurious interrupts. Its low four bits are set, as older
 /// CPUs force them to 1.
@@ -116,6 +136,31 @@ pub fn id() -> u32 {
     }
 }
 
+/// Sends the interrupt that `command` describes to the local APIC with ID
+/// `destination`, or to the ones that a shorthand in `command` picks.
+fn send(destination: u32, command: u32) {
+    // Interrupts are disabled, so that no handler sends in between the
+    // writes in xAPIC mode.
+    cpu::without_interrupts(|| match MODE.get() {
+        // SAFETY: The register exists, and sending an interrupt does not
+        // access memory.
+        Mode::X2Apic => unsafe {
+            msr::write(
+                MSR_X2APIC + ICR / 16,
+                u64::from(destination) << 32 | u64::from(command),
+            );
+        },
+        // SAFETY: See above. Writing the low half sends the interrupt.
+        Mode::XApic(_) => unsafe {
+            write(ICR_DESTINATION, destination << 24);
+            write(ICR, command);
+            while read(ICR) & ICR_PENDING != 0 {
+                core::hint::spin_loop();
+            }
+        },
+    });
+}
+
 /// Ends the interrupt that the current CPU is handling, so that its local
 /// APIC delivers interrupts of the same or a lower priority again.
 pub fn end_of_interrupt() {
@@ -148,11 +193,15 @@ percpu::percpu! {
     /// Acknowledges the spurious interrupts of the current CPU, see
     /// [`SPURIOUS_PIN`].
     static SPURIOUS_SINK: IrqSink = IrqSink::new("lapic.spurious", &acknowledge_spurious);
+
+    /// The ID of the current CPU's local APIC, for other CPUs to send
+    /// interrupts to it, set once it is enabled.
+    static APIC_ID: AtomicU32 = AtomicU32::new(0);
 }
 
 /// Enables the local APIC of the current CPU, with all of its local
-/// interrupts masked, dispatches its spurious interrupts, and sets up its
-/// timer if the timers are set up already.
+/// interrupts masked, dispatches its spurious interrupts and IPIs, sets up
+/// its timer if the timers are set up already, and marks the CPU online.
 pub fn init_this_cpu() {
     // SAFETY: Every x86-64 CPU has the MSR, see `init`.
     let base = unsafe { msr::read(MSR_APIC_BASE) } | APIC_BASE_ENABLE;
@@ -196,7 +245,11 @@ pub fn init_this_cpu() {
     // SAFETY: The register always exists, and its vector is linked.
     unsafe { write(SVR, SVR_ENABLE | u32::from(SPURIOUS_VECTOR)) };
 
+    // Published to other CPUs as this one comes online.
+    APIC_ID.get().store(id(), Ordering::Relaxed);
+    ipi::init_this_cpu();
     timer::init_this_cpu();
+    smp::set_online();
 }
 
 /// Chooses how the local APICs are accessed, and enables the one of the boot
@@ -219,6 +272,7 @@ fn init() {
         MODE.set(Mode::XApic(mapping));
     }
     interrupts::allocate_fixed(SPURIOUS_VECTOR);
+    ipi::init();
 
     init_this_cpu();
     let mode = match MODE.get() {

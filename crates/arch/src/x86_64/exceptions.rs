@@ -2,6 +2,8 @@ use core::arch::naked_asm;
 
 use crate::x86_64::entry::{Frame, entry};
 
+/// The vector of NMIs, which also stop CPUs, see [`smp::Ipi::Stop`].
+const NMI: u64 = 2;
 /// The vector of page faults, which report the faulting address in CR2.
 const PAGE_FAULT: u64 = 14;
 
@@ -103,8 +105,13 @@ pub static STUBS: [unsafe extern "C" fn(); EXCEPTIONS] = [
     stub!(31),
 ];
 
-/// Handles an exception, which so far is always fatal.
+/// Handles an exception, which so far is always fatal, unless it is an NMI
+/// that stops the CPU.
 pub fn handle(frame: &mut Frame) {
+    if frame.vector == NMI && smp::is_stopping() {
+        smp::received(smp::Ipi::Stop);
+    }
+
     let name = NAMES
         .get(frame.vector as usize)
         .unwrap_or(&"Unknown exception");

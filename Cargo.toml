@@ -18,6 +18,7 @@ mm = { path = "crates/mm" }
 module = { path = "crates/module" }
 ns16550 = { path = "drivers/ns16550" }
 percpu = { path = "crates/percpu" }
+smp = { path = "crates/smp" }
 sync = { path = "crates/sync" }
 time = { path = "crates/time" }
 

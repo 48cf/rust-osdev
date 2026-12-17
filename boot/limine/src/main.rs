@@ -57,6 +57,8 @@ fn panic_handler(info: &PanicInfo) -> ! {
         Arch::halt_loop();
     }
 
+    smp::stop_others();
+
     klog::error!("{}", info.message());
     if let Some(location) = info.location() {
         klog::error!("Kernel panic at {}:{}", location.file(), location.line());
@@ -64,8 +66,9 @@ fn panic_handler(info: &PanicInfo) -> ! {
         klog::error!("Kernel panic at unknown location");
     }
 
-    // SAFETY: Interrupts are disabled, and there are no other CPUs yet,
-    // so nothing else runs from here on.
+    // SAFETY: Interrupts are disabled, and the other CPUs are stopped, so
+    // nothing else runs from here on. A CPU that did not stop in time may
+    // still print, which is the lesser evil than printing nothing.
     unsafe { klog::console::panic_flush() };
 
     Arch::halt_loop();

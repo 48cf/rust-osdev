@@ -1,0 +1,13 @@
+[package]
+name = "smp"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+cpu.workspace = true
+percpu.workspace = true
+sync.workspace = true
+time.workspace = true
+
+[lints]
+workspace = true

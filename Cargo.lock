@@ -22,6 +22,7 @@ dependencies = [
  "klog",
  "mm",
  "percpu",
+ "smp",
  "sync",
  "time",
 ]
@@ -103,6 +104,7 @@ dependencies = [
  "module",
  "ns16550",
  "percpu",
+ "smp",
  "time",
 ]
 
@@ -292,6 +294,16 @@ name = "smallvec"
 version = "1.16.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+
+[[package]]
+name = "smp"
+version = "0.1.0"
+dependencies = [
+ "cpu",
+ "percpu",
+ "sync",
+ "time",
+]
 
 [[package]]
 name = "syn"
