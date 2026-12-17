@@ -151,6 +151,17 @@ pub trait Mmu {
     /// and map everything that is in use to the same memory as the current
     /// ones, e.g. the running code, its stack and all referenced data.
     unsafe fn activate(root: PhysicalAddress);
+
+    /// Removes the cached translation of `address` on this CPU, including a
+    /// global one, so that the next access uses the page tables.
+    ///
+    /// Other CPUs keep their cached translations.
+    fn flush(address: VirtualAddress);
+
+    /// Removes all cached translations on this CPU, including global ones.
+    ///
+    /// Other CPUs keep their cached translations.
+    fn flush_all();
 }
 
 base::static_assert!(Arch::PAGE_SIZE == 1 << Arch::PAGE_SHIFT);

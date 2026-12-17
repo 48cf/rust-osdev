@@ -110,6 +110,12 @@ impl Mmu for Arch {
     unsafe fn activate(_root: PhysicalAddress) {
         panic!("the host has no page tables to switch to");
     }
+
+    /// Does nothing, as the host never translates with these page tables.
+    fn flush(_address: VirtualAddress) {}
+
+    /// Does nothing, as the host never translates with these page tables.
+    fn flush_all() {}
 }
 
 impl Cpu for Arch {

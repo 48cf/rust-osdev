@@ -1,4 +1,7 @@
-use core::sync::atomic::{AtomicU8, Ordering};
+use core::{
+    arch::asm,
+    sync::atomic::{AtomicU8, Ordering},
+};
 
 use base::{PhysicalAddress, VirtualAddress};
 
@@ -134,6 +137,36 @@ impl Mmu for Arch {
     unsafe fn activate(root: PhysicalAddress) {
         // SAFETY: Ensured by the caller.
         unsafe { Cr3::new(root).write() };
+    }
+
+    fn flush(address: VirtualAddress) {
+        // Not marked `nomem`, so that the compiler does not move the writes
+        // to the page tables after it.
+        //
+        // SAFETY: Removing a cached translation cannot violate memory
+        // safety, the next access only walks the page tables again.
+        unsafe { asm!("invlpg [{}]", in(reg) address.get(), options(nostack, preserves_flags)) };
+    }
+
+    fn flush_all() {
+        let cr4 = Cr4::read();
+        if cr4.contains(Cr4::PGE) {
+            // Changing whether global pages are enabled flushes all cached
+            // translations, including global ones.
+            //
+            // SAFETY: CR4 is written back as it was, with global pages off
+            // in between, which only stops caching translations as global.
+            unsafe {
+                (cr4 - Cr4::PGE).write();
+                cr4.write();
+            }
+        } else {
+            // Without global pages, writing CR3 flushes all cached
+            // translations.
+            //
+            // SAFETY: CR3 is written back as it was.
+            unsafe { Cr3::read().write() };
+        }
     }
 }
 
