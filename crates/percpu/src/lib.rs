@@ -123,7 +123,7 @@ impl<T: LocalValue> PerCpu<Local<T>> {
     }
 }
 
-/// Declares a variable that every CPU has its own copy of, see [`PerCpu`].
+/// Declares variables that every CPU has its own copy of, see [`PerCpu`].
 ///
 /// The initial value is written to the copy of each CPU when its region is
 /// set up. Values in a [`Local`] are read and written with a single
@@ -140,9 +140,7 @@ impl<T: LocalValue> PerCpu<Local<T>> {
 /// percpu::percpu! {
 ///     /// The thread running on the CPU.
 ///     static CURRENT: Local<*const Thread> = Local::new(core::ptr::null());
-/// }
 ///
-/// percpu::percpu! {
 ///     /// How often the CPU was interrupted.
 ///     static INTERRUPTS: AtomicUsize = AtomicUsize::new(0);
 /// }
@@ -152,7 +150,7 @@ impl<T: LocalValue> PerCpu<Local<T>> {
 /// ```
 #[macro_export]
 macro_rules! percpu {
-    ($(#[$attr:meta])* $vis:vis static $name:ident: $type:ty = $init:expr;) => {
+    ($($(#[$attr:meta])* $vis:vis static $name:ident: $type:ty = $init:expr;)*) => {$(
         $(#[$attr])*
         #[unsafe(link_section = ".percpu")]
         $vis static $name: $crate::PerCpu<$type> = $crate::PerCpu::uninit();
@@ -168,7 +166,7 @@ macro_rules! percpu {
                 unsafe { $name.slot(region).write(value) };
             });
         };
-    };
+    )*};
 }
 
 /// Writes the initial value of a [`PerCpu`] variable to a region.

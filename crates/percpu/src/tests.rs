@@ -5,14 +5,10 @@ use crate::{__percpu_end, __percpu_start, Local, index, init_boot_cpu, init_cpu,
 
 crate::percpu! {
     static COUNTER: AtomicUsize = AtomicUsize::new(7);
-}
 
-crate::percpu! {
     /// A variable with an initial value computed at runtime.
     static NAME: &'static str = thread::current().name().map_or("unnamed", |_| "named");
-}
 
-crate::percpu! {
     static LOCAL: Local<u32> = Local::new(100);
 }
 
