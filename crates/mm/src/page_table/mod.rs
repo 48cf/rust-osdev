@@ -61,6 +61,8 @@ pub enum MapError {
     BlockedByLeaf,
     /// No page was left for an intermediate table.
     OutOfMemory,
+    /// No virtual addresses were left for a [`crate::Mapping`].
+    OutOfAddresses,
 }
 
 impl PageTable {
@@ -248,6 +250,34 @@ impl PageTable {
             }
         }
         unreachable!("the lowest level has a table entry");
+    }
+
+    /// Unmaps all leaves in the `size` bytes at `address`, e.g. a range that
+    /// [`Self::map_range`] mapped.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the address or the size is not aligned to pages, or if a
+    /// leaf crosses either end of the range.
+    ///
+    /// # Safety
+    ///
+    /// See [`Self::unmap`].
+    pub unsafe fn unmap_range(&mut self, address: VirtualAddress, size: usize) {
+        assert!(
+            address.is_aligned(Arch::PAGE_SIZE as usize)
+                && size.is_multiple_of(Arch::PAGE_SIZE as usize),
+            "the range is not aligned to pages"
+        );
+        let mut offset = 0;
+        while offset < size {
+            // SAFETY: Ensured by the caller.
+            offset += match unsafe { self.unmap(address + offset) } {
+                Some((_, level)) => leaf_size(level),
+                None => Arch::PAGE_SIZE as usize,
+            };
+        }
+        assert!(offset == size, "a leaf crosses the end of the range");
     }
 }
 

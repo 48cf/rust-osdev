@@ -555,3 +555,73 @@ fn ranges_must_be_aligned_to_pages() {
     }
     assert_eq!(table.translate(VirtualAddress::new(0x1000)), None);
 }
+
+#[test]
+fn unmapping_a_range_removes_all_its_leaves() {
+    setup();
+    let mut table = PageTable::new(4).unwrap();
+    let flags = PageFlags::READABLE | PageFlags::WRITABLE;
+    // SAFETY: The tables are not in use.
+    unsafe {
+        table.map_range(
+            VirtualAddress::new(2 * MIB - 4 * KIB),
+            PhysicalAddress::new((2 * MIB - 4 * KIB) as u64),
+            4 * KIB + 2 * MIB + 4 * KIB,
+            flags,
+            Caching::Default,
+        )
+    }
+    .unwrap();
+    // A neighbour outside the range stays.
+    // SAFETY: The tables are not in use.
+    unsafe {
+        table.map(
+            VirtualAddress::new(4 * MIB + 4 * KIB),
+            PhysicalAddress::new(0x1000),
+            0,
+            flags,
+            Caching::Default,
+        )
+    }
+    .unwrap();
+
+    // The range starts with a hole, which is skipped.
+    // SAFETY: The tables are not in use.
+    unsafe {
+        table.unmap_range(
+            VirtualAddress::new(2 * MIB - 8 * KIB),
+            4 * KIB + 4 * KIB + 2 * MIB + 4 * KIB,
+        )
+    };
+    for address in [2 * MIB - 4 * KIB, 2 * MIB, 3 * MIB, 4 * MIB] {
+        assert_eq!(
+            table.translate(VirtualAddress::new(address)),
+            None,
+            "{address:#x}"
+        );
+    }
+    assert_eq!(
+        table.translate(VirtualAddress::new(4 * MIB + 4 * KIB)),
+        Some((PhysicalAddress::new(0x1000), flags, Caching::Default))
+    );
+}
+
+#[test]
+#[should_panic = "crosses the end of the range"]
+fn unmapping_a_range_that_ends_inside_a_huge_page_panics() {
+    setup();
+    let mut table = PageTable::new(4).unwrap();
+    // SAFETY: The tables are not in use.
+    unsafe {
+        table
+            .map(
+                VirtualAddress::new(2 * MIB),
+                PhysicalAddress::new(0),
+                1,
+                PageFlags::READABLE,
+                Caching::Default,
+            )
+            .unwrap();
+        table.unmap_range(VirtualAddress::new(2 * MIB), MIB);
+    }
+}
