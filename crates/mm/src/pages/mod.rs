@@ -198,10 +198,6 @@ pub struct PageCounts {
 /// The kernel's allocator of physical pages.
 static PAGES: PageAllocator = PageAllocator::new();
 
-/// Reached once the RAM known at boot is added to the page allocator, so
-/// that [`allocate_pages`] can succeed.
-pub static PAGE_ALLOCATOR_READY: init::Stage = init::Stage::new("mm.page-allocator-ready");
-
 /// Adds the RAM in `range` to allocate pages from and returns whether the
 /// region was added. Regions smaller than 64 KiB are skipped, as they
 /// would be mostly metadata.

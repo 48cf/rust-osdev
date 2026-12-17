@@ -14,8 +14,13 @@ mod virtual_allocator;
 
 pub use direct_map::{direct_map, physical_address, set_direct_map};
 pub use heap::{HEAP, Heap};
-pub use page_table::{KERNEL_TABLES_READY, MapError, PageTable};
-pub use pages::{
-    PAGE_ALLOCATOR_READY, PageCounts, add_region, allocate_pages, free_pages, page_counts,
-};
+pub use page_table::{MapError, PageTable};
+pub use pages::{PageCounts, add_region, allocate_pages, free_pages, page_counts};
 pub use virtual_allocator::VirtualAllocator;
+
+/// Reached once the RAM known at boot is added to the page allocator, so
+/// that [`allocate_pages`] can succeed.
+pub static PAGE_ALLOCATOR_READY: init::Stage = init::Stage::new("mm.page-allocator-ready");
+
+/// Reached once the kernel runs on its own page tables.
+pub static KERNEL_TABLES_READY: init::Stage = init::Stage::new("mm.kernel-tables-ready");
