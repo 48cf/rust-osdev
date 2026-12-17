@@ -7,6 +7,10 @@ pub mod x86_64;
 /// [`time::now`] advances if there is one.
 pub static CLOCK_READY: init::Stage = init::Stage::new("arch.clock-ready");
 
+/// Reached once the timers of the architecture are registered, so that
+/// [`time::arm`] works if there is one.
+pub static TIMER_READY: init::Stage = init::Stage::new("arch.timer-ready");
+
 /// Sets up the boot CPU, e.g. so that exceptions are reported.
 ///
 /// # Safety

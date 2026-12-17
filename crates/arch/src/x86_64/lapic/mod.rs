@@ -1,3 +1,5 @@
+mod timer;
+
 use base::PhysicalAddress;
 use cpu::x86_64::{
     cpuid::{FeatureEcx, FeatureEdx},
@@ -116,7 +118,6 @@ pub fn id() -> u32 {
 
 /// Ends the interrupt that the current CPU is handling, so that its local
 /// APIC delivers interrupts of the same or a lower priority again.
-#[expect(dead_code)]
 pub fn end_of_interrupt() {
     // SAFETY: The register always exists, and only accepts 0 in x2APIC mode.
     unsafe { write(EOI, 0) };

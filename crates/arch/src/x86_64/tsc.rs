@@ -1,6 +1,7 @@
 use base::units::Hertz;
 use cpu::x86_64::cpuid::PowerManagementEdx;
-use time::{Clock, ClockSource};
+use sync::Once;
+use time::{Clock, ClockSource, Down, Fraction};
 
 use crate::x86_64::pit;
 
@@ -22,6 +23,15 @@ impl ClockSource for Tsc {
 
 static CLOCK: Clock = Clock::new(&Tsc);
 
+/// How many nanoseconds a tick of the TSC takes, once it is calibrated.
+static TICK: Once<Fraction<Down>> = Once::new();
+
+/// Returns how many nanoseconds a tick of the TSC takes, if it is invariant
+/// and calibrated.
+pub fn tick() -> Option<Fraction<Down>> {
+    TICK.try_get().copied()
+}
+
 /// Calibrates the TSC and registers it as a clock, if it is invariant.
 fn register() {
     if !PowerManagementEdx::read().contains(PowerManagementEdx::INVARIANT_TSC) {
@@ -32,6 +42,8 @@ fn register() {
         klog::warn!("Not using the TSC as a clock, as it could not be calibrated");
         return;
     };
+
+    TICK.set(tick);
 
     let frequency = Hertz(tick.reciprocal() * 1_000_000_000);
     if time::register(&CLOCK, tick) {
