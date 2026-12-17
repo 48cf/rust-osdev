@@ -1,6 +1,9 @@
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
-use crate::{Clock, ClockSource, Down, Duration, Fraction, Instant, Up, clock::CurrentClock};
+use crate::{
+    Clock, ClockSource, Down, Duration, Fraction, Instant, Timer, TimerSource, Up,
+    clock::CurrentClock, timer::CurrentTimer,
+};
 
 /// A clock whose counter is set by the test.
 struct Fake {
@@ -318,4 +321,111 @@ fn instants_saturate_or_fail_instead_of_wrapping() {
         None
     );
     assert_eq!(start.checked_add(Duration::MAX), None);
+}
+
+/// A timer that records the deadline it is armed with, or [`u64::MAX`] if
+/// it is disarmed.
+struct FakeTimer {
+    deadline: AtomicU64,
+    priority: u32,
+}
+
+impl FakeTimer {
+    const fn new(priority: u32) -> Self {
+        Self {
+            deadline: AtomicU64::new(u64::MAX),
+            priority,
+        }
+    }
+
+    fn deadline(&self) -> u64 {
+        self.deadline.load(Ordering::Relaxed)
+    }
+}
+
+impl TimerSource for FakeTimer {
+    fn name(&self) -> &'static str {
+        "fake"
+    }
+
+    fn arm(&self, deadline: Instant) {
+        self.deadline.store(deadline.as_nanos(), Ordering::Relaxed);
+    }
+
+    fn disarm(&self) {
+        self.deadline.store(u64::MAX, Ordering::Relaxed);
+    }
+
+    fn priority(&self) -> u32 {
+        self.priority
+    }
+}
+
+#[test]
+fn timers_are_armed_and_disarmed() {
+    static SOURCE: FakeTimer = FakeTimer::new(0);
+    static TIMER: Timer = Timer::new(&SOURCE);
+    static CURRENT: CurrentTimer = CurrentTimer::new();
+
+    assert!(CURRENT.current().is_none());
+    assert!(CURRENT.register(&TIMER));
+    CURRENT.arm(Instant::from_nanos(1_000));
+    assert_eq!(SOURCE.deadline(), 1_000);
+    CURRENT.arm(Instant::from_nanos(500));
+    assert_eq!(SOURCE.deadline(), 500);
+    CURRENT.disarm();
+    assert_eq!(SOURCE.deadline(), u64::MAX);
+}
+
+#[test]
+fn better_timers_take_over() {
+    static WORSE: FakeTimer = FakeTimer::new(1);
+    static BETTER: FakeTimer = FakeTimer::new(2);
+    static WORSE_TIMER: Timer = Timer::new(&WORSE);
+    static BETTER_TIMER: Timer = Timer::new(&BETTER);
+    static CURRENT: CurrentTimer = CurrentTimer::new();
+
+    assert!(CURRENT.register(&WORSE_TIMER));
+    assert!(CURRENT.register(&BETTER_TIMER));
+    assert!(!CURRENT.register(&WORSE_TIMER));
+    CURRENT.arm(Instant::from_nanos(1_000));
+    assert_eq!(BETTER.deadline(), 1_000);
+    assert_eq!(WORSE.deadline(), u64::MAX);
+}
+
+#[test]
+#[should_panic = "no timer is registered"]
+fn timers_cannot_be_armed_without_one() {
+    static CURRENT: CurrentTimer = CurrentTimer::new();
+    CURRENT.arm(Instant::BOOT);
+}
+
+#[test]
+fn expiries_call_the_handler() {
+    static CALLS: AtomicU32 = AtomicU32::new(0);
+    // Without a handler, expiries are ignored.
+    crate::expired();
+    crate::set_expiry_handler(|| {
+        CALLS.fetch_add(1, Ordering::Relaxed);
+    });
+    crate::expired();
+    assert_eq!(CALLS.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn used_timers_are_not_replaced() {
+    static WORSE: FakeTimer = FakeTimer::new(1);
+    static BETTER: FakeTimer = FakeTimer::new(2);
+    static WORSE_TIMER: Timer = Timer::new(&WORSE);
+    static BETTER_TIMER: Timer = Timer::new(&BETTER);
+    static CURRENT: CurrentTimer = CurrentTimer::new();
+
+    assert!(CURRENT.register(&WORSE_TIMER));
+    // Disarming uses the timer too.
+    CURRENT.disarm();
+    assert!(!CURRENT.register(&BETTER_TIMER));
+    assert!(core::ptr::eq(CURRENT.current().unwrap(), &WORSE_TIMER));
+    CURRENT.arm(Instant::from_nanos(1_000));
+    assert_eq!(WORSE.deadline(), 1_000);
+    assert_eq!(BETTER.deadline(), u64::MAX);
 }

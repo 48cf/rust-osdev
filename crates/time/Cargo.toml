@@ -3,8 +3,8 @@ name = "time"
 version = "0.1.0"
 edition = "2024"
 
-# Only used by the clock, which is not built under loom.
-[target.'cfg(not(loom))'.dependencies]
+[dependencies]
+base.workspace = true
 sync.workspace = true
 
 [lints]
