@@ -9,6 +9,11 @@ mod tests;
 
 pub use pin::{IrqHandler, IrqPin, IrqSink, IrqStatus, PinOps};
 
+/// Reached once the interrupt controllers known at boot are set up, so that
+/// their pins can be configured and sinks attached to them. Every task that
+/// sets up such a controller entails it.
+pub static CONTROLLERS_READY: init::Stage = init::Stage::new("irq.controllers-ready");
+
 /// What changes in the signal of a pin raises it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TriggerMode {

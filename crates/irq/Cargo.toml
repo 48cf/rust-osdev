@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 bitflags.workspace = true
+init.workspace = true
 intrusive.workspace = true
 klog.workspace = true
 sync.workspace = true

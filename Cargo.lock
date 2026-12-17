@@ -81,6 +81,7 @@ name = "irq"
 version = "0.1.0"
 dependencies = [
  "bitflags",
+ "init",
  "intrusive",
  "klog",
  "sync",
