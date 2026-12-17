@@ -3,7 +3,7 @@ use core::sync::atomic::{AtomicPtr, Ordering};
 use intrusive::{Links, List, Node};
 use sync::IrqSpinlock;
 
-use crate::{Configuration, ConfigureError, Strategy};
+use crate::{Configuration, ConfigureError, Polarity, Strategy, TriggerMode};
 
 /// Controls a pin on its interrupt controller, for an [`IrqPin`].
 ///
@@ -94,6 +94,18 @@ impl IrqPin {
                 Err(ConfigureError::Incompatible)
             };
         }
+        klog::info!(
+            "Configuring IRQ {}, {}-triggered with {} polarity",
+            self.name(),
+            match configuration.trigger() {
+                TriggerMode::Edge => "edge",
+                TriggerMode::Level => "level",
+            },
+            match configuration.polarity() {
+                Polarity::High => "high",
+                Polarity::Low => "low",
+            }
+        );
         state.strategy = self.ops.program(configuration)?;
         state.configuration = Some(configuration);
         if state.strategy.contains(Strategy::MASKABLE) {
