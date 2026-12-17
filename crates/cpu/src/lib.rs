@@ -228,3 +228,20 @@ pub trait Cpu {
     /// the current offset, e.g. to find the CPU's copies of variables.
     unsafe fn set_local_offset(offset: usize);
 }
+
+/// Runs `f` with delivery of external interrupts disabled on the current CPU,
+/// and restores it afterwards, so that `f` stays on the current CPU and is
+/// not interrupted.
+///
+/// Calls nest, so the states are always restored in the reverse order they
+/// were saved in, see [`Cpu::restore_interrupts`].
+pub fn without_interrupts<R>(f: impl FnOnce() -> R) -> R {
+    let state = Arch::disable_interrupts();
+    let result = f();
+    // SAFETY: The state was saved on this CPU, which `f` stayed on, as
+    // interrupts were disabled, and states that `f` saved were restored
+    // before it returned. If interrupts were enabled before, the handlers
+    // are set up, and nothing relied on them being disabled.
+    unsafe { Arch::restore_interrupts(state) };
+    result
+}
