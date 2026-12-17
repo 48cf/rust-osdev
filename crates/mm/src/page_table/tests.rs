@@ -461,3 +461,97 @@ fn existing_tables_can_be_used() {
         ))
     );
 }
+
+#[test]
+fn ranges_use_the_largest_leaves_that_fit() {
+    setup();
+    let mut table = PageTable::new(4).unwrap();
+    let flags = PageFlags::READABLE | PageFlags::WRITABLE;
+    let start = GIB - 4 * KIB;
+    // SAFETY: The tables are not in use.
+    unsafe {
+        table.map_range(
+            VirtualAddress::new(start),
+            PhysicalAddress::new(start as u64),
+            4 * KIB + GIB + 2 * MIB + 4 * KIB,
+            flags,
+            Caching::Default,
+        )
+    }
+    .unwrap();
+
+    assert_eq!(
+        table.translate(VirtualAddress::new(GIB + 123 * MIB)),
+        Some((
+            PhysicalAddress::new((GIB + 123 * MIB) as u64),
+            flags,
+            Caching::Default
+        ))
+    );
+    for (address, level) in [(start, 0), (GIB, 2), (2 * GIB, 1), (2 * GIB + 2 * MIB, 0)] {
+        // SAFETY: The tables are not in use.
+        let unmapped = unsafe { table.unmap(VirtualAddress::new(address)) };
+        assert_eq!(
+            unmapped,
+            Some((PhysicalAddress::new(address as u64), level)),
+            "{address:#x}"
+        );
+    }
+    assert_eq!(
+        table.translate(VirtualAddress::new(2 * GIB + 2 * MIB + 4 * KIB)),
+        None
+    );
+}
+
+#[test]
+fn ranges_use_pages_if_the_addresses_disagree() {
+    setup();
+    let mut table = PageTable::new(4).unwrap();
+    let flags = PageFlags::READABLE;
+    // SAFETY: The tables are not in use.
+    unsafe {
+        table.map_range(
+            VirtualAddress::new(2 * MIB),
+            PhysicalAddress::new((2 * MIB + 4 * KIB) as u64),
+            2 * MIB,
+            flags,
+            Caching::Default,
+        )
+    }
+    .unwrap();
+
+    for page in [0, 1, 511] {
+        let address = 2 * MIB + page * 4 * KIB;
+        // SAFETY: The tables are not in use.
+        let unmapped = unsafe { table.unmap(VirtualAddress::new(address)) };
+        assert_eq!(
+            unmapped,
+            Some((PhysicalAddress::new((address + 4 * KIB) as u64), 0))
+        );
+    }
+}
+
+#[test]
+fn ranges_must_be_aligned_to_pages() {
+    setup();
+    let mut table = PageTable::new(4).unwrap();
+    let flags = PageFlags::READABLE;
+    for (address, target, size) in [
+        (0x1800, 0x2000, 0x1000),
+        (0x1000, 0x2800, 0x1000),
+        (0x1000, 0x2000, 0x1800),
+    ] {
+        // SAFETY: The tables are not in use.
+        let result = unsafe {
+            table.map_range(
+                VirtualAddress::new(address),
+                PhysicalAddress::new(target),
+                size,
+                flags,
+                Caching::Default,
+            )
+        };
+        assert_eq!(result, Err(MapError::UnalignedAddress));
+    }
+    assert_eq!(table.translate(VirtualAddress::new(0x1000)), None);
+}

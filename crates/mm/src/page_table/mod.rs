@@ -145,6 +145,50 @@ impl PageTable {
         Ok(())
     }
 
+    /// Maps `size` bytes at `address` to `target` with the largest leaves
+    /// that fit, allocating tables as needed. Both addresses and the size
+    /// must be aligned to pages.
+    ///
+    /// If mapping a leaf fails, the leaves before it stay mapped.
+    ///
+    /// # Safety
+    ///
+    /// See [`Self::map`].
+    pub unsafe fn map_range(
+        &mut self,
+        address: VirtualAddress,
+        target: PhysicalAddress,
+        size: usize,
+        flags: PageFlags,
+        caching: Caching,
+    ) -> Result<(), MapError> {
+        if !address.is_aligned(Arch::PAGE_SIZE as usize)
+            || !target.is_aligned(Arch::PAGE_SIZE)
+            || !size.is_multiple_of(Arch::PAGE_SIZE as usize)
+        {
+            return Err(MapError::UnalignedAddress);
+        }
+
+        let mut offset = 0;
+        while offset < size {
+            let (address, target) = (address + offset, target + offset as u64);
+            let level = (0..self.levels)
+                .rev()
+                .find(|&level| {
+                    let leaf = leaf_size(level);
+                    Arch::leaf_allowed(level)
+                        && address.is_aligned(leaf)
+                        && target.is_aligned(leaf as u64)
+                        && size - offset >= leaf
+                })
+                .expect("a page always fits");
+            // SAFETY: Ensured by the caller.
+            unsafe { self.map(address, target, level, flags, caching)? };
+            offset += leaf_size(level);
+        }
+        Ok(())
+    }
+
     /// Unmaps the leaf at `address`, and returns what it mapped to and its
     /// level, or [`None`] if nothing is mapped there.
     ///
