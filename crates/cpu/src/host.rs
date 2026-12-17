@@ -106,6 +106,10 @@ impl Mmu for Arch {
             .set_bit(WRITE_COMBINING, caching == Caching::WriteCombining)
             .set_bit(UNCACHED, caching == Caching::Uncached)
     }
+
+    unsafe fn activate(_root: PhysicalAddress) {
+        panic!("the host has no page tables to switch to");
+    }
 }
 
 impl Cpu for Arch {

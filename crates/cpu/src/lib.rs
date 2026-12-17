@@ -142,6 +142,15 @@ pub trait Mmu {
     /// which must be aligned to the size of the leaf.
     fn encode_leaf(level: u32, address: PhysicalAddress, flags: PageFlags, caching: Caching)
     -> u64;
+
+    /// Makes the page tables at `root` the current ones on this CPU.
+    ///
+    /// # Safety
+    ///
+    /// The caller ensures that the tables have [`Self::num_levels`] levels,
+    /// and map everything that is in use to the same memory as the current
+    /// ones, e.g. the running code, its stack and all referenced data.
+    unsafe fn activate(root: PhysicalAddress);
 }
 
 base::static_assert!(Arch::PAGE_SIZE == 1 << Arch::PAGE_SHIFT);

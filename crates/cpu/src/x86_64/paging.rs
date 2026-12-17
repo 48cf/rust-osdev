@@ -5,7 +5,10 @@ use base::{PhysicalAddress, VirtualAddress};
 use crate::{
     Mmu,
     paging::{Caching, PageFlags, PageTableEntry},
-    x86_64::{Arch, regs::Cr4},
+    x86_64::{
+        Arch,
+        regs::{Cr3, Cr4},
+    },
 };
 
 /// The bits of the physical address.
@@ -126,6 +129,11 @@ impl Mmu for Arch {
             .set_bit(PCD, index & 2 != 0)
             .set_bit(HUGE, level > 0)
             .set_bit(if level == 0 { PAT } else { PAT_HUGE }, index & 4 != 0)
+    }
+
+    unsafe fn activate(root: PhysicalAddress) {
+        // SAFETY: Ensured by the caller.
+        unsafe { Cr3::new(root).write() };
     }
 }
 
