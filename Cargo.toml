@@ -12,6 +12,7 @@ bitflags = "2.13.2"
 cpu = { path = "crates/cpu" }
 init = { path = "crates/init" }
 intrusive = { path = "crates/intrusive" }
+irq = { path = "crates/irq" }
 klog = { path = "crates/klog" }
 mm = { path = "crates/mm" }
 module = { path = "crates/module" }

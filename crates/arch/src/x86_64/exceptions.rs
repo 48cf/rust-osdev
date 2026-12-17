@@ -1,14 +1,12 @@
-use core::{arch::naked_asm, cell::UnsafeCell};
+use core::arch::naked_asm;
 
-use cpu::x86_64::idt::Gate;
-
-use crate::x86_64::gdt::KERNEL_CODE;
+use crate::x86_64::entry::{Frame, entry};
 
 /// The vector of page faults, which report the faulting address in CR2.
 const PAGE_FAULT: u64 = 14;
 
 /// The number of exception vectors, which come first in the IDT.
-const EXCEPTIONS: usize = 32;
+pub const EXCEPTIONS: usize = 32;
 
 /// The names of the exceptions, by vector.
 const NAMES: [&str; EXCEPTIONS] = [
@@ -46,89 +44,6 @@ const NAMES: [&str; EXCEPTIONS] = [
     "Reserved exception 31",
 ];
 
-/// The state of the interrupted code, as saved by the CPU and the entry
-/// stubs.
-#[repr(C)]
-#[derive(Debug)]
-struct Frame {
-    // Pushed by `entry`, in reverse.
-    r15: u64,
-    r14: u64,
-    r13: u64,
-    r12: u64,
-    r11: u64,
-    r10: u64,
-    r9: u64,
-    r8: u64,
-    rbp: u64,
-    rdi: u64,
-    rsi: u64,
-    rdx: u64,
-    rcx: u64,
-    rbx: u64,
-    rax: u64,
-    // Pushed by the stub of the vector.
-    vector: u64,
-    /// Pushed by the CPU for some exceptions, otherwise 0 from the stub.
-    error_code: u64,
-    // Pushed by the CPU.
-    rip: u64,
-    cs: u64,
-    rflags: u64,
-    rsp: u64,
-    ss: u64,
-}
-
-// The CPU aligns the stack to 16 bytes before pushing its part, and `entry`
-// calls the handler right below the frame, where the stack must be aligned.
-base::static_assert!(size_of::<Frame>() % 16 == 0);
-
-/// Saves the registers below the vector and error code pushed by a stub,
-/// calls the handler, and returns to the interrupted code.
-#[unsafe(naked)]
-unsafe extern "C" fn entry() {
-    naked_asm!(
-        "push rax",
-        "push rbx",
-        "push rcx",
-        "push rdx",
-        "push rsi",
-        "push rdi",
-        "push rbp",
-        "push r8",
-        "push r9",
-        "push r10",
-        "push r11",
-        "push r12",
-        "push r13",
-        "push r14",
-        "push r15",
-        "mov rdi, rsp",
-        // The ABI requires the direction flag to be clear.
-        "cld",
-        "call {handler}",
-        "pop r15",
-        "pop r14",
-        "pop r13",
-        "pop r12",
-        "pop r11",
-        "pop r10",
-        "pop r9",
-        "pop r8",
-        "pop rbp",
-        "pop rdi",
-        "pop rsi",
-        "pop rdx",
-        "pop rcx",
-        "pop rbx",
-        "pop rax",
-        // Drop the vector and the error code.
-        "add rsp, 16",
-        "iretq",
-        handler = sym handle,
-    );
-}
-
 /// Returns the entry stub of an exception vector, which pushes the vector
 /// and, if the CPU does not push an error code for it, a 0 in its place.
 macro_rules! stub {
@@ -153,7 +68,7 @@ macro_rules! stub {
 }
 
 /// The entry stubs of the exception vectors.
-static STUBS: [unsafe extern "C" fn(); EXCEPTIONS] = [
+pub static STUBS: [unsafe extern "C" fn(); EXCEPTIONS] = [
     stub!(0),
     stub!(1),
     stub!(2),
@@ -189,7 +104,7 @@ static STUBS: [unsafe extern "C" fn(); EXCEPTIONS] = [
 ];
 
 /// Handles an exception, which so far is always fatal.
-extern "C" fn handle(frame: &mut Frame) {
+pub fn handle(frame: &mut Frame) {
     let name = NAMES
         .get(frame.vector as usize)
         .unwrap_or(&"Unknown exception");
@@ -240,38 +155,4 @@ extern "C" fn handle(frame: &mut Frame) {
         "{name} at {:#x}, error code {:#x}",
         frame.rip, frame.error_code,
     );
-}
-
-/// The IDT, which all CPUs share.
-struct Idt(UnsafeCell<[Gate; 256]>);
-
-// SAFETY: The IDT is only written by `init`, before any CPU loads it.
-unsafe impl Sync for Idt {}
-
-static IDT: Idt = Idt(UnsafeCell::new([Gate::MISSING; 256]));
-
-/// Fills the IDT with the exception stubs.
-///
-/// # Safety
-///
-/// The caller ensures that this is called once, before any CPU loads the
-/// IDT.
-pub unsafe fn init() {
-    let idt = IDT.0.get();
-    for (vector, stub) in STUBS.iter().enumerate() {
-        // SAFETY: Ensured by the caller.
-        unsafe { (*idt)[vector] = Gate::interrupt(*stub as usize, KERNEL_CODE, 0) };
-    }
-}
-
-/// Loads the IDT on the current CPU.
-///
-/// # Safety
-///
-/// The caller ensures that [`init`] was called, and that the current CPU's
-/// GDT is loaded, as the gates select its kernel code segment.
-pub unsafe fn load() {
-    // SAFETY: The IDT is static and not changed after `init`, and its gates
-    // lead to the stubs, ensured by the caller.
-    unsafe { cpu::x86_64::idt::load(IDT.0.get()) };
 }

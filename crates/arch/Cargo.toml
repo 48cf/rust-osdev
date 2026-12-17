@@ -10,6 +10,7 @@ init.workspace = true
 [target.'cfg(target_os = "none")'.dependencies]
 base.workspace = true
 cpu.workspace = true
+irq.workspace = true
 klog.workspace = true
 percpu.workspace = true
 sync.workspace = true
