@@ -19,6 +19,11 @@ pub trait Sink: Sync {
     /// handlers. Writing a record from here is fine, it is printed after
     /// the current one.
     fn write_str(&self, s: &str);
+
+    /// Shows what was written since the last call, for a sink that buffers
+    /// writes. Called after each batch of records, by the same contexts as
+    /// [`Self::write_str`].
+    fn flush(&self) {}
 }
 
 bitflags::bitflags! {
@@ -278,6 +283,7 @@ impl State {
             let cursor = cursor.as_mut().expect("registered console has a cursor");
 
             let mut out = SinkWriter(console.sink);
+            let mut printed = false;
             loop {
                 // Errors only come from formatting, and sinks cannot fail.
                 let _ = match ring.read(cursor, &mut self.buf) {
@@ -299,6 +305,10 @@ impl State {
                     Read::Lost(count) => writeln!(out, "[{count} record(s) lost]"),
                     Read::Pending | Read::Empty => break,
                 };
+                printed = true;
+            }
+            if printed {
+                console.sink.flush();
             }
 
             if slowest.is_none_or(|slowest| seq_before(cursor.seq(), slowest.seq())) {

@@ -72,6 +72,36 @@ fn flush_prints_to_all_consoles() {
     }
 }
 
+/// A [`Sink`] that marks where it is flushed.
+struct Flushed(Collect);
+
+impl Sink for Flushed {
+    fn write_str(&self, s: &str) {
+        self.0.write_str(s);
+    }
+
+    fn flush(&self) {
+        self.0.write_str("<flush>");
+    }
+}
+
+#[test]
+fn sinks_are_flushed_after_each_batch() {
+    static RING: Ring<64> = Ring::new();
+    static CONSOLES: Consoles = Consoles::new();
+    static SINK: Flushed = Flushed(Collect::new());
+
+    CONSOLES.register(&RING, console!(&SINK));
+    SINK.0.take();
+
+    RING.write(Level::Info, Instant::BOOT, format_args!("one"));
+    RING.write(Level::Info, Instant::BOOT, format_args!("two"));
+    CONSOLES.flush(&RING);
+    CONSOLES.flush(&RING);
+
+    assert_eq!(SINK.0.take(), "[  0.000000] one\n[  0.000000] two\n<flush>");
+}
+
 #[test]
 fn lost_records_are_reported() {
     static RING: Ring<8> = Ring::new();
