@@ -12,6 +12,7 @@ base.workspace = true
 cpu.workspace = true
 irq.workspace = true
 klog.workspace = true
+mm.workspace = true
 percpu.workspace = true
 sync.workspace = true
 time.workspace = true

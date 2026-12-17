@@ -11,10 +11,6 @@ use crate::x86_64::{entry::entry, exceptions::EXCEPTIONS, pic::PIC_SPURIOUS_VECT
 /// The number of interrupt vectors, which follow the exceptions.
 const VECTORS: usize = 256 - EXCEPTIONS;
 
-/// The vector of spurious interrupts of the local APIC. Its low four bits
-/// are set, as older CPUs force them to 1.
-const SPURIOUS_VECTOR: u8 = 0xff;
-
 macro_rules! stub {
     ($high:literal, $low:literal) => {{
         #[unsafe(naked)]
@@ -163,7 +159,6 @@ pub fn link_global(vector: u8, pin: &'static IrqPin) {
 ///
 /// Panics if the vector is not allocated, linked on all CPUs, or already
 /// linked on the current CPU.
-#[expect(dead_code)]
 pub fn link_local(vector: u8, pin: &'static IrqPin) {
     let mut uses = USES.lock();
     let use_ = &mut uses[index(vector)];
@@ -182,12 +177,12 @@ pub fn link_local(vector: u8, pin: &'static IrqPin) {
         .expect("the vector is already linked on this CPU");
 }
 
-/// Reserves the vectors that are not allocated dynamically.
+/// Reserves the vectors of the spurious interrupts of the legacy PIC, which
+/// arrive even though it is disabled.
 pub fn init() {
     for vector in PIC_SPURIOUS_VECTORS {
         allocate_fixed(vector);
     }
-    allocate_fixed(SPURIOUS_VECTOR);
 }
 
 /// Dispatches an interrupt on `vector` to its pin.

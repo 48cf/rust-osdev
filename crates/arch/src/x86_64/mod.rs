@@ -3,6 +3,7 @@ mod exceptions;
 mod gdt;
 mod idt;
 mod interrupts;
+mod lapic;
 mod pic;
 mod pit;
 mod tsc;

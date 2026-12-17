@@ -20,6 +20,7 @@ dependencies = [
  "init",
  "irq",
  "klog",
+ "mm",
  "percpu",
  "sync",
  "time",
