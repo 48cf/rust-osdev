@@ -1,7 +1,7 @@
 use core::sync::atomic::{AtomicUsize, Ordering};
-use std::{alloc::Layout, thread, vec::Vec};
+use std::{thread, vec::Vec};
 
-use crate::{__percpu_end, __percpu_start, Local, index, init_boot_cpu, init_cpu, region_size};
+use crate::{__percpu_end, __percpu_start, Local, index, init_cpu, region, region_size};
 
 crate::percpu! {
     static COUNTER: AtomicUsize = AtomicUsize::new(7);
@@ -16,22 +16,21 @@ crate::percpu! {
     static POINTER: Local<*const u8> = Local::new(core::ptr::null());
 }
 
-/// Returns a new region that is never freed.
-fn new_region() -> *mut u8 {
-    let layout = Layout::from_size_align(region_size(), 4096).unwrap();
-    // SAFETY: The size is not 0.
-    let region = unsafe { std::alloc::alloc(layout) };
-    assert!(!region.is_null());
-    region
-}
+/// The CPUs that `tests.ld` has regions for, including the boot CPU.
+const CPUS: usize = 32;
 
-/// Runs `f` on a new thread, which acts as the CPU with `index`.
-fn on_cpu<R: Send + 'static>(index: usize, f: impl FnOnce() -> R + Send + 'static) -> R {
+/// Runs `f` on a new thread, which acts as a new CPU, and passes it the
+/// CPU's index. Each test CPU gets its own index, as the tests run in
+/// parallel, and the boot CPU's is left to `the_boot_cpu_uses_the_section`.
+fn on_cpu<R: Send + 'static>(f: impl FnOnce(usize) -> R + Send + 'static) -> R {
+    static NEXT: AtomicUsize = AtomicUsize::new(1);
+    let index = NEXT.fetch_add(1, Ordering::Relaxed);
+    assert!(index < CPUS, "tests.ld has no region for CPU {index}");
     thread::spawn(move || {
-        // SAFETY: The region is new and never freed, and the thread uses no
-        // per-CPU variables before this.
-        unsafe { init_cpu(new_region(), index) };
-        f()
+        // SAFETY: `tests.ld` reserves the region, no other thread gets the
+        // index, and the thread uses no per-CPU variables before this.
+        unsafe { init_cpu(index) };
+        f(index)
     })
     .join()
     .unwrap()
@@ -45,15 +44,22 @@ fn regions_are_whole_pages() {
 
 #[test]
 fn cpus_know_their_index() {
-    assert_eq!(on_cpu(3, index), 3);
-    assert_eq!(on_cpu(5, index), 5);
+    let (cpu, index) = on_cpu(|cpu| (cpu, index()));
+    assert_eq!(index, cpu);
+}
+
+#[test]
+fn copies_are_in_the_region_of_their_cpu() {
+    let (cpu, address) = on_cpu(|cpu| (cpu, core::ptr::from_ref(COUNTER.get()).addr()));
+    let start = region(cpu).addr();
+    assert!((start..start + region_size()).contains(&address));
 }
 
 #[test]
 fn cpus_have_their_own_initialized_copies() {
     let counts: Vec<_> = (0..4)
         .map(|cpu| {
-            on_cpu(cpu, move || {
+            on_cpu(move |_| {
                 assert_eq!(COUNTER.get().load(Ordering::Relaxed), 7);
                 for _ in 0..cpu {
                     COUNTER.get().fetch_add(1, Ordering::Relaxed);
@@ -67,14 +73,14 @@ fn cpus_have_their_own_initialized_copies() {
 
 #[test]
 fn initial_values_are_computed_for_each_cpu() {
-    assert_eq!(on_cpu(1, || *NAME.get()), "unnamed");
+    assert_eq!(on_cpu(|_| *NAME.get()), "unnamed");
 }
 
 #[test]
 fn local_values_are_read_and_written_per_cpu() {
     let values: Vec<_> = (0..4)
         .map(|cpu| {
-            on_cpu(cpu, move || {
+            on_cpu(move |_| {
                 assert_eq!(LOCAL.read(), 100);
                 LOCAL.write(LOCAL.read() + cpu as u32);
                 LOCAL.read()
@@ -87,7 +93,7 @@ fn local_values_are_read_and_written_per_cpu() {
 #[test]
 fn local_pointers_keep_their_value() {
     static TARGET: u8 = 42;
-    let value = on_cpu(2, || {
+    let value = on_cpu(|_| {
         assert!(POINTER.read().is_null());
         POINTER.write(&TARGET);
         // SAFETY: The pointer was just set to a static.
@@ -101,7 +107,7 @@ fn the_boot_cpu_uses_the_section() {
     let (index, address) = thread::spawn(|| {
         // SAFETY: No other test sets up the section, and the thread uses no
         // per-CPU variables before this.
-        unsafe { init_boot_cpu() };
+        unsafe { init_cpu(0) };
         (index(), core::ptr::from_ref(COUNTER.get()) as usize)
     })
     .join()

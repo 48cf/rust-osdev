@@ -22,7 +22,7 @@ use crate::requests::{BASE_REVISION, HHDM};
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     // SAFETY: This is the boot CPU, and nothing ran before.
-    unsafe { percpu::init_boot_cpu() };
+    unsafe { percpu::init_cpu(0) };
     // SAFETY: This is the boot CPU, the per-CPU region was just set up.
     unsafe { arch::init_boot_cpu() };
 

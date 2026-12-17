@@ -199,23 +199,43 @@ pub fn region_size() -> usize {
     (&raw const __percpu_end).addr() - (&raw const __percpu_start).addr()
 }
 
+/// Returns where the region of the CPU with `index` is: the `.percpu` section
+/// for the boot CPU, and right after it, in order of their indices, for the
+/// other CPUs, so that the copies of any CPU can be found by its index.
+///
+/// Only the boot CPU's region is part of the kernel image, the others are
+/// mapped before they are set up, see [`init_cpu`].
+///
+/// # Panics
+///
+/// Panics if the region would be beyond the end of the address space.
+pub fn region(index: usize) -> *mut u8 {
+    let address = index
+        .checked_mul(region_size())
+        .and_then(|offset| (&raw const __percpu_start).addr().checked_add(offset))
+        .expect("the per-CPU region is beyond the address space");
+    core::ptr::with_exposed_provenance_mut(address)
+}
+
 /// Returns the index of the current CPU.
 pub fn index() -> usize {
     INDEX.read()
 }
 
-/// Sets up `region` as the region of the CPU with `index`, and makes it the
-/// current CPU's region.
+/// Sets up the [region](region()) of the CPU with `index`, and makes it the
+/// current CPU's region. The boot CPU has index 0, whose region is the
+/// `.percpu` section.
 ///
 /// # Safety
 ///
 /// The caller ensures that:
-/// - `region` is [`region_size`] bytes of writable memory, aligned like the
-///   `.percpu` section, that stay alive and are not used otherwise,
-/// - no other CPU uses the region or the index, and
+/// - the CPU's region is mapped to writable memory that stays mapped and is
+///   not used otherwise, which holds for the boot CPU's in the kernel image,
+/// - no other CPU uses the index, and
 /// - this is called before the CPU runs any code that uses per-CPU variables,
 ///   and not again for this CPU.
-pub unsafe fn init_cpu(region: *mut u8, index: usize) {
+pub unsafe fn init_cpu(index: usize) {
+    let region = region(index);
     let offset = region
         .addr()
         .wrapping_sub((&raw const __percpu_start).addr());
@@ -245,18 +265,4 @@ pub unsafe fn init_cpu(region: *mut u8, index: usize) {
     // SAFETY: No code on this CPU uses per-CPU variables yet, ensured by the
     // caller.
     unsafe { Arch::set_local_offset(offset) };
-}
-
-/// Sets up the `.percpu` section of the kernel image as the region of the
-/// boot CPU, with index 0.
-///
-/// # Safety
-///
-/// The caller ensures that this is called on the boot CPU before any code
-/// that uses per-CPU variables, and only once.
-pub unsafe fn init_boot_cpu() {
-    let region = (&raw const __percpu_start).cast_mut();
-    // SAFETY: The section is a region that is only used by the boot CPU,
-    // ensured by the caller.
-    unsafe { init_cpu(region, 0) };
 }
