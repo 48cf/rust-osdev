@@ -16,7 +16,7 @@ use loom::{
 
 use cpu::{Arch, Cpu};
 
-use crate::{Lockable, Locked, Park, RawIrqSpinlock, RawMutex, RawSpinlock, WaitQueue};
+use crate::{Lockable, Locked, Once, Park, RawIrqSpinlock, RawMutex, RawSpinlock, WaitQueue};
 
 /// Runs `f` under every interleaving with at most a few preemptions.
 ///
@@ -287,5 +287,43 @@ fn wait_queue_wake_all() {
         for handle in handles {
             handle.join().unwrap();
         }
+    });
+}
+
+/// A [`Once`] with data in a loom cell next to it, which is written before
+/// the cell is set, so loom reports a read of it that `set` and `try_get`
+/// do not order.
+struct Published {
+    once: Once<u32>,
+    data: UnsafeCell<usize>,
+}
+
+/// SAFETY: `data` is only written before `once` is set, and only read after
+/// it is.
+unsafe impl Sync for Published {}
+
+#[test]
+fn once_publishes_its_value() {
+    model(|| {
+        let published = Arc::new(Published {
+            once: Once::new(),
+            data: UnsafeCell::new(0),
+        });
+
+        let handle = {
+            let published = published.clone();
+            thread::spawn(move || {
+                // SAFETY: Nothing reads `data` before `once` is set.
+                published.data.with_mut(|data| unsafe { *data = 1 });
+                published.once.set(2);
+            })
+        };
+
+        if let Some(&value) = published.once.try_get() {
+            assert_eq!(value, 2);
+            // SAFETY: `once` is set, so `data` is no longer written.
+            published.data.with(|data| assert_eq!(unsafe { *data }, 1));
+        }
+        handle.join().unwrap();
     });
 }

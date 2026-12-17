@@ -1,9 +1,9 @@
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::thread;
+use std::{sync::Arc, thread};
 
 use cpu::{Arch, Cpu};
 
-use crate::{IrqSpinlock, Mutex, Park, Spinlock, WaitQueue};
+use crate::{IrqSpinlock, Mutex, Once, Park, Spinlock, WaitQueue};
 
 const THREADS: usize = 8;
 const ITERATIONS: usize = if cfg!(miri) { 50 } else { 10_000 };
@@ -190,4 +190,55 @@ fn locked_extras() {
     drop(guard);
 
     assert_eq!(lock.into_inner(), 7);
+}
+
+#[test]
+fn once_has_no_value_at_first() {
+    let once = Once::<u32>::new();
+    assert_eq!(once.try_get(), None);
+}
+
+#[test]
+fn once_returns_its_value() {
+    let once = Once::new();
+    once.set(5);
+    assert_eq!(once.try_get(), Some(&5));
+    assert_eq!(*once.get(), 5);
+}
+
+#[test]
+#[should_panic = "the value is already set"]
+fn once_cannot_be_set_twice() {
+    let once = Once::new();
+    once.set(1);
+    once.set(2);
+}
+
+#[test]
+#[should_panic = "the value is not set yet"]
+fn once_cannot_be_read_before_it_is_set() {
+    Once::<u32>::new().get();
+}
+
+#[test]
+fn once_drops_its_value() {
+    let value = Arc::new(());
+    let once = Once::new();
+    once.set(value.clone());
+    assert_eq!(Arc::strong_count(&value), 2);
+    drop(once);
+    assert_eq!(Arc::strong_count(&value), 1);
+}
+
+#[test]
+fn once_is_shared_between_threads() {
+    let once = Once::new();
+    thread::scope(|s| {
+        s.spawn(|| once.set(7));
+    });
+    thread::scope(|s| {
+        for _ in 0..THREADS {
+            s.spawn(|| assert_eq!(*once.get(), 7));
+        }
+    });
 }
