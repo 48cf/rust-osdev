@@ -9,6 +9,8 @@ cpu.workspace = true
 init.workspace = true
 intrusive.workspace = true
 klog.workspace = true
+percpu.workspace = true
+smp.workspace = true
 sync.workspace = true
 
 [lints]

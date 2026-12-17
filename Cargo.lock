@@ -181,6 +181,8 @@ dependencies = [
  "init",
  "intrusive",
  "klog",
+ "percpu",
+ "smp",
  "sync",
 ]
 

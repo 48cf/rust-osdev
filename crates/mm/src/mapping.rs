@@ -4,7 +4,7 @@ use base::{PhysicalAddress, VirtualAddress};
 use cpu::{Arch, Caching, Mmu, PageFlags};
 use sync::IrqSpinlock;
 
-use crate::{MapError, VirtualAllocator, direct_map, kernel_tables};
+use crate::{MapError, VirtualAllocator, direct_map, kernel_tables, shootdown};
 
 /// The 16 TiB that [`Mapping`]s are placed in, above the direct map, which
 /// starts at the beginning of the higher half and covers less than that.
@@ -130,7 +130,25 @@ impl Mapping {
 }
 
 impl Drop for Mapping {
+    /// Unmaps the range, and waits until no CPU has cached translations of
+    /// it, so that its addresses can be reused.
+    ///
+    /// Waits for the other CPUs, see [`shootdown`].
     fn drop(&mut self) {
-        todo!("unmapping needs to flush the translations on all CPUs, which is not possible yet");
+        // SAFETY: Nothing uses the mapping anymore, as it is dropped.
+        unsafe { kernel_tables().lock().unmap_range(self.start, self.size) };
+        shootdown(self.start, self.size);
+        // A failure only leaks the addresses.
+        if ADDRESSES
+            .lock()
+            .add(self.start..self.start + self.size)
+            .is_err()
+        {
+            klog::warn!(
+                "Leaking {:#x} bytes of kernel address space at {}",
+                self.size,
+                self.start
+            );
+        }
     }
 }
