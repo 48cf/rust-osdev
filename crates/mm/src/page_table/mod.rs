@@ -5,8 +5,35 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 use base::{PhysicalAddress, VirtualAddress};
 use cpu::{Arch, Caching, Mmu, PageFlags, PageTableEntry};
+use sync::{IrqSpinlock, Once};
 
 use crate::{allocate_pages, direct_map};
+
+/// The kernel's page tables, see [`set_kernel_tables`].
+static KERNEL_TABLES: Once<IrqSpinlock<PageTable>> = Once::new();
+
+/// Makes `tables` the kernel's page tables, which [`kernel_tables`] returns.
+///
+/// # Panics
+///
+/// Panics if the kernel's page tables are already set.
+///
+/// # Safety
+///
+/// The caller ensures that `tables` are the active page tables, and that
+/// they are only changed through [`kernel_tables`] from now on.
+pub unsafe fn set_kernel_tables(tables: PageTable) {
+    KERNEL_TABLES.set(IrqSpinlock::new(tables));
+}
+
+/// Returns the kernel's page tables.
+///
+/// # Panics
+///
+/// Panics if they are not set yet, see [`crate::KERNEL_TABLES_READY`].
+pub fn kernel_tables() -> &'static IrqSpinlock<PageTable> {
+    KERNEL_TABLES.get()
+}
 
 /// Radix page tables, for any [`Mmu`], with a number of levels that is
 /// chosen at runtime.

@@ -14,7 +14,7 @@ mod virtual_allocator;
 
 pub use direct_map::{direct_map, physical_address, set_direct_map};
 pub use heap::{HEAP, Heap};
-pub use page_table::{MapError, PageTable};
+pub use page_table::{MapError, PageTable, kernel_tables, set_kernel_tables};
 pub use pages::{PageCounts, add_region, allocate_pages, free_pages, page_counts};
 pub use virtual_allocator::VirtualAllocator;
 

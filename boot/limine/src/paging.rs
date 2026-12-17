@@ -145,6 +145,9 @@ fn init_kernel_tables() {
         Cr4::update(|cr4| cr4.insert(Cr4::PGE))
     };
 
+    // SAFETY: The tables are active, and nothing else has them.
+    unsafe { mm::set_kernel_tables(tables) };
+
     klog::info!("Switched to the kernel's page tables");
 }
 
