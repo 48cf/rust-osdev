@@ -4,6 +4,7 @@
 #[cfg(target_arch = "x86_64")]
 mod debugcon;
 mod memory;
+mod paging;
 mod requests;
 
 // Built-in modules, which are only linked if referred to.

@@ -12,11 +12,16 @@ SECTIONS
 {
     . = 0xffffffff80000000;
 
+    /* The boundaries of the segments, which are mapped with the permissions
+     * of their segment, see `paging.rs`. */
+    __text_start = .;
     .text : {
         *(.text .text.*)
     } :text
+    __text_end = .;
 
     . = ALIGN(CONSTANT(MAXPAGESIZE));
+    __rodata_start = .;
 
     .rodata : {
         *(.rodata .rodata.*)
@@ -41,8 +46,10 @@ SECTIONS
         KEEP(*(.percpu_init))
         __percpu_init_end = .;
     } :rodata
+    __rodata_end = .;
 
     . = ALIGN(CONSTANT(MAXPAGESIZE));
+    __data_start = .;
 
     .limine_requests : {
         KEEP(*(.limine_requests_start))
@@ -69,6 +76,7 @@ SECTIONS
         *(.bss .bss.*)
         *(COMMON)
     } :data
+    __data_end = .;
 
     /* The per-CPU region of the boot CPU, see the `percpu` crate. It is the
      * last section, so that the regions of the other CPUs can follow it, and

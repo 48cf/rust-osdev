@@ -8,6 +8,9 @@ use cpu::{Arch, Caching, Mmu, PageFlags, PageTableEntry};
 
 use crate::{allocate_pages, direct_map};
 
+/// Reached once the kernel runs on its own page tables.
+pub static KERNEL_TABLES_READY: init::Stage = init::Stage::new("mm.kernel-tables-ready");
+
 /// Radix page tables, for any [`Mmu`], with a number of levels that is
 /// chosen at runtime.
 ///

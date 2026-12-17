@@ -6,7 +6,7 @@
 
 use limine::{
     BaseRevision, RequestsEndMarker, RequestsStartMarker,
-    request::{HhdmRequest, MemmapRequest},
+    request::{ExecutableAddressRequest, HhdmRequest, MemmapRequest},
 };
 
 #[used]
@@ -30,6 +30,11 @@ pub static HHDM: HhdmRequest = HhdmRequest::new();
 #[used]
 #[unsafe(link_section = ".limine_requests")]
 pub static MEMMAP: MemmapRequest = MemmapRequest::new();
+
+/// Where the kernel is loaded in physical memory.
+#[used]
+#[unsafe(link_section = ".limine_requests")]
+pub static EXECUTABLE_ADDRESS: ExecutableAddressRequest = ExecutableAddressRequest::new();
 
 #[used]
 #[unsafe(link_section = ".limine_requests_end")]
