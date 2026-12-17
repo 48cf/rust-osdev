@@ -1,5 +1,8 @@
 use base::PhysicalAddress;
-use cpu::x86_64::msr;
+use cpu::x86_64::{
+    cpuid::{FeatureEcx, FeatureEdx},
+    msr,
+};
 use irq::{
     Configuration, ConfigureError, IrqPin, IrqSink, IrqStatus, PinOps, Polarity, Strategy,
     TriggerMode,
@@ -8,13 +11,6 @@ use mm::Mapping;
 use sync::Once;
 
 use crate::x86_64::interrupts;
-
-/// The CPUID leaf with the basic features.
-const CPUID_FEATURES: u32 = 1;
-/// Set if the CPU has a local APIC.
-const CPUID_FEATURES_EDX_APIC: u32 = 1 << 9;
-/// Set if the local APIC supports x2APIC mode.
-const CPUID_FEATURES_ECX_X2APIC: u32 = 1 << 21;
 
 /// The MSR with the physical address and the mode of the local APIC.
 const MSR_APIC_BASE: u32 = 0x1b;
@@ -202,13 +198,12 @@ fn init_this_cpu() {
 /// Chooses how the local APICs are accessed, and enables the one of the boot
 /// CPU.
 fn init() {
-    let features = core::arch::x86_64::__cpuid(CPUID_FEATURES);
     assert!(
-        features.edx & CPUID_FEATURES_EDX_APIC != 0,
+        FeatureEdx::read().contains(FeatureEdx::APIC),
         "the CPU has no local APIC"
     );
 
-    if features.ecx & CPUID_FEATURES_ECX_X2APIC != 0 {
+    if FeatureEcx::read().contains(FeatureEcx::X2APIC) {
         MODE.set(Mode::X2Apic);
     } else {
         // SAFETY: The CPU has a local APIC, so it has the MSR.

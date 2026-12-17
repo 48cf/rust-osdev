@@ -5,6 +5,7 @@ use core::arch::asm;
 
 use crate::LocalValue;
 
+pub mod cpuid;
 pub mod gdt;
 pub mod idt;
 pub mod msr;

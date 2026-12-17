@@ -10,6 +10,7 @@ use crate::{
     paging::{Caching, PageFlags, PageTableEntry},
     x86_64::{
         Arch,
+        cpuid::ExtendedFeatureEdx,
         regs::{Cr3, Cr4},
     },
 };
@@ -38,9 +39,6 @@ const NO_EXECUTE: u32 = 63;
 const PAT_WRITE_BACK: u64 = 0;
 const PAT_UNCACHED: u64 = 3;
 const PAT_WRITE_COMBINING: u64 = 5;
-
-/// Whether 1 GiB pages are supported, in EDX of CPUID leaf 0x8000_0001.
-const CPUID_1GB_PAGES: u32 = 1 << 26;
 
 impl Mmu for Arch {
     const PAGE_SHIFT: u32 = 12;
@@ -184,7 +182,7 @@ fn has_1gb_pages() -> bool {
         NO => false,
         YES => true,
         _ => {
-            let supported = core::arch::x86_64::__cpuid(0x8000_0001).edx & CPUID_1GB_PAGES != 0;
+            let supported = ExtendedFeatureEdx::read().contains(ExtendedFeatureEdx::PAGE_1GB);
             CACHE.store(if supported { YES } else { NO }, Ordering::Relaxed);
             supported
         }
