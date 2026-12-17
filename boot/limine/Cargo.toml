@@ -13,12 +13,14 @@ arch.workspace = true
 base.workspace = true
 cpu.workspace = true
 init.workspace = true
+irq.workspace = true
 klog.workspace = true
 limine = "0.6.5"
 mm.workspace = true
 module.workspace = true
 ns16550.workspace = true
 percpu.workspace = true
+time.workspace = true
 
 [lints]
 workspace = true

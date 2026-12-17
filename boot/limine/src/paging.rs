@@ -133,7 +133,25 @@ fn init_kernel_tables() {
     // same memory as the bootloader's, which covers everything in use: the
     // stack and the bootloader's responses are in bootloader-reclaimable
     // memory, and the direct map covers it.
-    unsafe { Arch::activate(tables.root()) };
+    unsafe { activate(tables.root()) };
+
+    // SAFETY: The tables are active, and nothing else has them.
+    unsafe { mm::set_kernel_tables(tables) };
+
+    klog::info!("Switched to the kernel's page tables");
+}
+
+/// Switches the current CPU from the bootloader's page tables to the ones at
+/// `root`, with global pages enabled.
+///
+/// # Safety
+///
+/// The caller ensures that the tables map everything that is in use to the
+/// same memory as the current ones, e.g. the running code, its stack and all
+/// referenced data.
+pub unsafe fn activate(root: PhysicalAddress) {
+    // SAFETY: Ensured by the caller.
+    unsafe { Arch::activate(root) };
 
     // Global pages stay cached when switching page tables. Enabling them
     // flushes all cached translations, also any global ones of the
@@ -144,11 +162,6 @@ fn init_kernel_tables() {
     unsafe {
         Cr4::update(|cr4| cr4.insert(Cr4::PGE))
     };
-
-    // SAFETY: The tables are active, and nothing else has them.
-    unsafe { mm::set_kernel_tables(tables) };
-
-    klog::info!("Switched to the kernel's page tables");
 }
 
 init::task! {

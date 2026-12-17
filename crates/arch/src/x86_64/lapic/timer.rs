@@ -184,9 +184,13 @@ fn calibrate() -> Option<Fraction<Down>> {
 }
 
 /// Sets up the timer of the current CPU in the chosen mode, disarmed, and
-/// dispatches its interrupts.
-fn init_this_cpu() {
-    let mode = match MODE.get() {
+/// dispatches its interrupts, unless no mode is chosen yet, or the timers
+/// are not used.
+pub fn init_this_cpu() {
+    let Some(mode) = MODE.try_get() else {
+        return;
+    };
+    let mode = match mode {
         Mode::TscDeadline(_) => LVT_TIMER_TSC_DEADLINE,
         Mode::OneShot(_) => {
             // SAFETY: The register exists.

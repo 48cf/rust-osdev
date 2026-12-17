@@ -4,6 +4,8 @@
 #[cfg(target_arch = "x86_64")]
 mod debugcon;
 mod memory;
+#[cfg(target_arch = "x86_64")]
+mod mp;
 mod paging;
 mod requests;
 

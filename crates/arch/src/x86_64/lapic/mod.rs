@@ -151,8 +151,9 @@ percpu::percpu! {
 }
 
 /// Enables the local APIC of the current CPU, with all of its local
-/// interrupts masked, and dispatches its spurious interrupts.
-fn init_this_cpu() {
+/// interrupts masked, dispatches its spurious interrupts, and sets up its
+/// timer if the timers are set up already.
+pub fn init_this_cpu() {
     // SAFETY: Every x86-64 CPU has the MSR, see `init`.
     let base = unsafe { msr::read(MSR_APIC_BASE) } | APIC_BASE_ENABLE;
     // SAFETY: Enabling the local APIC does not access memory. x2APIC mode
@@ -194,6 +195,8 @@ fn init_this_cpu() {
     interrupts::link_local(SPURIOUS_VECTOR, pin);
     // SAFETY: The register always exists, and its vector is linked.
     unsafe { write(SVR, SVR_ENABLE | u32::from(SPURIOUS_VECTOR)) };
+
+    timer::init_this_cpu();
 }
 
 /// Chooses how the local APICs are accessed, and enables the one of the boot

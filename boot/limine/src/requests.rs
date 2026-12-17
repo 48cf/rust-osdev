@@ -6,7 +6,7 @@
 
 use limine::{
     BaseRevision, RequestsEndMarker, RequestsStartMarker,
-    request::{ExecutableAddressRequest, HhdmRequest, MemmapRequest},
+    request::{ExecutableAddressRequest, HhdmRequest, MemmapRequest, MpRequest},
 };
 
 #[used]
@@ -35,6 +35,15 @@ pub static MEMMAP: MemmapRequest = MemmapRequest::new();
 #[used]
 #[unsafe(link_section = ".limine_requests")]
 pub static EXECUTABLE_ADDRESS: ExecutableAddressRequest = ExecutableAddressRequest::new();
+
+/// The CPUs, which the bootloader starts and parks, as it is present.
+///
+/// x2APIC mode is requested, as the bootloader disables it otherwise, and
+/// then cannot start CPUs whose local APIC IDs do not fit into 8 bits.
+#[cfg(target_arch = "x86_64")]
+#[used]
+#[unsafe(link_section = ".limine_requests")]
+pub static MP: MpRequest = MpRequest::new(limine::mp::MP_FLAG_X2APIC);
 
 #[used]
 #[unsafe(link_section = ".limine_requests_end")]

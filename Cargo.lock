@@ -96,12 +96,14 @@ dependencies = [
  "base",
  "cpu",
  "init",
+ "irq",
  "klog",
  "limine",
  "mm",
  "module",
  "ns16550",
  "percpu",
+ "time",
 ]
 
 [[package]]
