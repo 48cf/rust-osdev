@@ -76,6 +76,16 @@ name = "intrusive"
 version = "0.1.0"
 
 [[package]]
+name = "irq"
+version = "0.1.0"
+dependencies = [
+ "bitflags",
+ "intrusive",
+ "klog",
+ "sync",
+]
+
+[[package]]
 name = "kernel-limine"
 version = "0.1.0"
 dependencies = [
