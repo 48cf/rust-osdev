@@ -2,10 +2,8 @@ use core::arch::asm;
 
 use crate::{
     Cpu,
-    x86_64::{Arch, msr},
+    x86_64::{Arch, msr, regs::Rflags},
 };
-
-const RFLAGS_IF: u64 = 1 << 9;
 
 /// The base of the GS segment, used as the local offset.
 const MSR_GS_BASE: u32 = 0xc000_0101;
@@ -29,7 +27,7 @@ impl Cpu for Arch {
     }
 
     fn interrupts_enabled() -> bool {
-        Self::rflags() & RFLAGS_IF != 0
+        Rflags::read().contains(Rflags::IF)
     }
 
     fn disable_interrupts() -> Self::InterruptState {

@@ -1,14 +1,11 @@
-use core::{
-    arch::asm,
-    sync::atomic::{AtomicU8, Ordering},
-};
+use core::sync::atomic::{AtomicU8, Ordering};
 
 use base::{PhysicalAddress, VirtualAddress};
 
 use crate::{
     Mmu,
     paging::{Caching, PageFlags, PageTableEntry},
-    x86_64::Arch,
+    x86_64::{Arch, regs::Cr4},
 };
 
 /// The bits of the physical address.
@@ -36,9 +33,6 @@ const PAT_WRITE_BACK: u64 = 0;
 const PAT_UNCACHED: u64 = 3;
 const PAT_WRITE_COMBINING: u64 = 5;
 
-/// Enables 5-level paging in CR4.
-const CR4_LA57: u64 = 1 << 12;
-
 /// Whether 1 GiB pages are supported, in EDX of CPUID leaf 0x8000_0001.
 const CPUID_1GB_PAGES: u32 = 1 << 26;
 
@@ -47,7 +41,11 @@ impl Mmu for Arch {
     const LEVEL_SHIFT: u32 = 9;
 
     fn num_levels() -> u32 {
-        if cr4() & CR4_LA57 != 0 { 5 } else { 4 }
+        if Cr4::read().contains(Cr4::LA57) {
+            5
+        } else {
+            4
+        }
     }
 
     fn leaf_allowed(level: u32) -> bool {
@@ -150,12 +148,4 @@ fn has_1gb_pages() -> bool {
             supported
         }
     }
-}
-
-/// Returns the control bits in CR4.
-fn cr4() -> u64 {
-    let value;
-    // SAFETY: Reading CR4 has no side effects.
-    unsafe { asm!("mov {}, cr4", out(reg) value, options(nomem, nostack, preserves_flags)) };
-    value
 }

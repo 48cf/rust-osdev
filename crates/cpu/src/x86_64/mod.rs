@@ -9,17 +9,9 @@ pub mod gdt;
 pub mod idt;
 pub mod msr;
 pub mod port;
+pub mod regs;
 
 pub struct Arch;
-
-impl Arch {
-    fn rflags() -> u64 {
-        let rflags;
-        // SAFETY: Reading RFLAGS has no side effects.
-        unsafe { asm!("pushfq", "pop {}", out(reg) rflags, options(nomem, preserves_flags)) };
-        rflags
-    }
-}
 
 /// Reads the timestamp counter after all earlier instructions completed,
 /// so that the time read is not earlier than any of them, e.g. a load that
@@ -45,14 +37,6 @@ pub fn rdtsc() -> u64 {
         )
     };
     u64::from(high) << 32 | u64::from(low)
-}
-
-/// Returns the address that caused the last page fault, from CR2.
-pub fn cr2() -> u64 {
-    let address;
-    // SAFETY: Reading CR2 has no side effects.
-    unsafe { asm!("mov {}, cr2", out(reg) address, options(nomem, nostack, preserves_flags)) };
-    address
 }
 
 /// The operand of `lgdt` and `lidt`.

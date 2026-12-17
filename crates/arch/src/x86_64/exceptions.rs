@@ -230,10 +230,10 @@ extern "C" fn handle(frame: &mut Frame) {
     );
     if frame.vector == PAGE_FAULT {
         panic!(
-            "{name} at {:#x}, error code {:#x}, accessing {:#x}",
+            "{name} at {:#x}, error code {:#x}, accessing {}",
             frame.rip,
             frame.error_code,
-            cpu::x86_64::cr2(),
+            cpu::x86_64::regs::Cr2::read(),
         );
     }
     panic!(
