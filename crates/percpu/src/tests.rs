@@ -1,7 +1,10 @@
 use core::sync::atomic::{AtomicUsize, Ordering};
 use std::{thread, vec::Vec};
 
-use crate::{__percpu_end, __percpu_start, Local, index, init_cpu, region, region_size};
+use crate::{
+    __percpu_end, __percpu_start, AtomicCpuSet, CpuSet, Cpus, Local, MAX_CPUS, index, init_cpu,
+    region, region_size,
+};
 
 crate::percpu! {
     static COUNTER: AtomicUsize = AtomicUsize::new(7);
@@ -117,4 +120,60 @@ fn the_boot_cpu_uses_the_section() {
     let start = (&raw const __percpu_start) as usize;
     let end = (&raw const __percpu_end) as usize;
     assert!((start..end).contains(&address));
+}
+
+#[test]
+fn copies_of_other_cpus_are_found_once_set_up() {
+    let cpu = on_cpu(|cpu| {
+        COUNTER.get().store(42, Ordering::Relaxed);
+        cpu
+    });
+    let copy = COUNTER.get_on(cpu).expect("the CPU is set up");
+    assert_eq!(copy.load(Ordering::Relaxed), 42);
+    assert!(COUNTER.get_on(CPUS - 1).is_none());
+    assert!(COUNTER.get_on(MAX_CPUS).is_none());
+}
+
+#[test]
+fn cpu_sets_add_and_remove_cpus() {
+    let mut set = CpuSet::new();
+    assert!(set.is_empty());
+    assert!(set.insert(3) && set.insert(64) && set.insert(MAX_CPUS - 1));
+    assert!(!set.insert(3));
+    assert!(set.contains(64) && !set.contains(4) && !set.contains(MAX_CPUS));
+    assert_eq!(set.into_iter().collect::<Vec<_>>(), [3, 64, MAX_CPUS - 1]);
+
+    let copy = set;
+    assert!(set.remove(64) && !set.remove(64));
+    assert_eq!(set.into_iter().collect::<Vec<_>>(), [3, MAX_CPUS - 1]);
+    assert_eq!(copy.into_iter().collect::<Vec<_>>(), [3, 64, MAX_CPUS - 1]);
+}
+
+#[test]
+fn atomic_cpu_sets_add_and_remove_cpus() {
+    let set = AtomicCpuSet::new();
+    assert!(set.is_empty());
+    assert!(set.insert(5) && !set.insert(5));
+
+    let mut others = CpuSet::new();
+    others.insert(5);
+    others.insert(700);
+    set.insert_all(&others);
+    assert_eq!(set.load(), others);
+
+    assert!(set.remove(700) && !set.remove(700));
+    assert!(set.contains(5) && !set.contains(700) && !set.contains(MAX_CPUS));
+    assert_eq!(set.load().into_iter().collect::<Vec<_>>(), [5]);
+}
+
+#[test]
+fn both_sets_are_read_as_cpus() {
+    let mut set = CpuSet::new();
+    set.insert(9);
+    let atomic = AtomicCpuSet::new();
+    atomic.insert(9);
+    for cpus in [&set as &dyn Cpus, &atomic] {
+        assert!(cpus.contains(9) && !cpus.contains(10));
+        assert_eq!(cpus.load(), set);
+    }
 }

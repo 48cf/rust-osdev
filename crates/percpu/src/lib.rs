@@ -7,6 +7,10 @@ extern crate std;
 #[cfg(all(test, not(miri)))]
 mod tests;
 
+mod cpu_set;
+
+pub use cpu_set::{AtomicCpuSet, CpuSet, Cpus, Iter, MAX_CPUS};
+
 use core::{
     cell::{Cell, UnsafeCell},
     marker::PhantomData,
@@ -78,6 +82,19 @@ impl<T: Sync> PerCpu<T> {
         // initialized the copy. The region is never freed, and the copy is
         // only accessed through shared references.
         unsafe { &*core::ptr::with_exposed_provenance::<T>(address) }
+    }
+
+    /// Returns the copy of the variable of the CPU with `index`, or [`None`]
+    /// if that CPU's region is not set up.
+    pub fn get_on(&'static self, index: usize) -> Option<&'static T> {
+        if !SET_UP.contains(index) {
+            return None;
+        }
+        // SAFETY: The CPU's region is set up, and the copy initialized, as
+        // `init_cpu` added the CPU to `SET_UP` afterwards, which the acquiring
+        // check above pairs with. The region is never freed, and the copy is
+        // only accessed through shared references.
+        Some(unsafe { &*self.slot(region(index)) })
     }
 }
 
@@ -194,6 +211,9 @@ static OFFSET: PerCpu<Local<usize>> = PerCpu::uninit();
 #[unsafe(link_section = ".percpu")]
 static INDEX: PerCpu<Local<usize>> = PerCpu::uninit();
 
+/// The CPUs whose regions are set up.
+static SET_UP: AtomicCpuSet = AtomicCpuSet::new();
+
 /// Returns the size of a region, which is a multiple of the page size.
 pub fn region_size() -> usize {
     (&raw const __percpu_end).addr() - (&raw const __percpu_start).addr()
@@ -234,7 +254,12 @@ pub fn index() -> usize {
 /// - no other CPU uses the index, and
 /// - this is called before the CPU runs any code that uses per-CPU variables,
 ///   and not again for this CPU.
+///
+/// # Panics
+///
+/// Panics if the index is not below [`MAX_CPUS`].
 pub unsafe fn init_cpu(index: usize) {
+    assert!(index < MAX_CPUS, "CPU {index} is beyond the maximum");
     let region = region(index);
     let offset = region
         .addr()
@@ -265,4 +290,5 @@ pub unsafe fn init_cpu(index: usize) {
     // SAFETY: No code on this CPU uses per-CPU variables yet, ensured by the
     // caller.
     unsafe { Arch::set_local_offset(offset) };
+    SET_UP.insert(index);
 }
