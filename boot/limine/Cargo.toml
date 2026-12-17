@@ -13,6 +13,7 @@ arch.workspace = true
 base.workspace = true
 cpu.workspace = true
 display.workspace = true
+fbcon.workspace = true
 init.workspace = true
 irq.workspace = true
 klog.workspace = true

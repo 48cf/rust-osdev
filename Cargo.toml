@@ -17,11 +17,13 @@ irq = { path = "crates/irq" }
 klog = { path = "crates/klog" }
 mm = { path = "crates/mm" }
 module = { path = "crates/module" }
-ns16550 = { path = "drivers/ns16550" }
 percpu = { path = "crates/percpu" }
 smp = { path = "crates/smp" }
 sync = { path = "crates/sync" }
 time = { path = "crates/time" }
+
+fbcon = { path = "drivers/fbcon" }
+ns16550 = { path = "drivers/ns16550" }
 
 [workspace.lints.rust]
 # Crates with loom tests switch implementations on this cfg.

@@ -1,0 +1,16 @@
+[package]
+name = "fbcon"
+version = "0.1.0"
+edition = "2024"
+description = "A console on the boot framebuffer"
+
+[dependencies]
+base.workspace = true
+display.workspace = true
+klog.workspace = true
+mm.workspace = true
+module.workspace = true
+sync.workspace = true
+
+[lints]
+workspace = true
