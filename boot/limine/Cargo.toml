@@ -12,6 +12,7 @@ bench = false
 arch.workspace = true
 base.workspace = true
 cpu.workspace = true
+display.workspace = true
 init.workspace = true
 irq.workspace = true
 klog.workspace = true

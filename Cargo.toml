@@ -10,6 +10,7 @@ arch = { path = "crates/arch" }
 base = { path = "crates/base" }
 bitflags = "2.13.2"
 cpu = { path = "crates/cpu" }
+display = { path = "crates/display" }
 init = { path = "crates/init" }
 intrusive = { path = "crates/intrusive" }
 irq = { path = "crates/irq" }

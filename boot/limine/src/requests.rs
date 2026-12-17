@@ -6,7 +6,9 @@
 
 use limine::{
     BaseRevision, RequestsEndMarker, RequestsStartMarker,
-    request::{ExecutableAddressRequest, HhdmRequest, MemmapRequest, MpRequest},
+    request::{
+        ExecutableAddressRequest, FramebufferRequest, HhdmRequest, MemmapRequest, MpRequest,
+    },
 };
 
 #[used]
@@ -35,6 +37,11 @@ pub static MEMMAP: MemmapRequest = MemmapRequest::new();
 #[used]
 #[unsafe(link_section = ".limine_requests")]
 pub static EXECUTABLE_ADDRESS: ExecutableAddressRequest = ExecutableAddressRequest::new();
+
+/// The framebuffers that the bootloader set up, e.g. of the firmware.
+#[used]
+#[unsafe(link_section = ".limine_requests")]
+pub static FRAMEBUFFER: FramebufferRequest = FramebufferRequest::new();
 
 /// The CPUs, which the bootloader starts and parks, as it is present.
 ///

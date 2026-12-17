@@ -3,6 +3,7 @@
 
 #[cfg(target_arch = "x86_64")]
 mod debugcon;
+mod framebuffer;
 mod memory;
 #[cfg(target_arch = "x86_64")]
 mod mp;

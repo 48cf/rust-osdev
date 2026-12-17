@@ -53,6 +53,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "display"
+version = "0.1.0"
+dependencies = [
+ "sync",
+]
+
+[[package]]
 name = "generator"
 version = "0.8.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -96,6 +103,7 @@ dependencies = [
  "arch",
  "base",
  "cpu",
+ "display",
  "init",
  "irq",
  "klog",
